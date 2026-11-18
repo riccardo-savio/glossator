@@ -1,0 +1,50 @@
+import pytest
+from pydantic import ValidationError
+from tests.fakes import HashEmbedder
+
+from kiwi.domain import Corpus
+from kiwi.errors import ConfigError
+from kiwi.strategies.base import AskRequest, get_strategy
+
+pytestmark = pytest.mark.integration
+
+GDPR = Corpus(id="gdpr", name="GDPR", language="it")
+
+
+def test_hybrid_finds_keyword_only_match(conn, indexed_gdpr):
+    # rare word only in the text: BM25 finds it even if the fake embedding doesn't help
+    chunks, usage = get_strategy("hybrid").retrieve(
+        conn, AskRequest(question="pseudonimizzazione", corpus_id="gdpr"), GDPR, HashEmbedder(8)
+    )
+    assert any("pseudonimizzazione" in c.chunk.text for c in chunks)
+    assert usage.calls == 1
+
+
+def test_dense_respects_top_k(conn, indexed_gdpr):
+    chunks, usage = get_strategy("dense").retrieve(
+        conn, AskRequest(question="consenso", corpus_id="gdpr", top_k=3), GDPR, HashEmbedder(8)
+    )
+    assert len(chunks) == 3
+    assert usage.calls == 1
+
+
+def test_hybrid_respects_top_k(conn, indexed_gdpr):
+    chunks, _ = get_strategy("hybrid").retrieve(
+        conn,
+        AskRequest(question="trattamento dati", corpus_id="gdpr", top_k=2),
+        GDPR,
+        HashEmbedder(8),
+    )
+    assert len(chunks) <= 2
+
+
+def test_unknown_strategy_raises_config_error():
+    with pytest.raises(ConfigError, match="dense"):
+        get_strategy("nope")
+
+
+def test_ask_request_validation():
+    with pytest.raises(ValidationError):
+        AskRequest(question="x", corpus_id="gdpr", top_k=0)
+    with pytest.raises(ValidationError):
+        AskRequest(question="   ", corpus_id="gdpr")
