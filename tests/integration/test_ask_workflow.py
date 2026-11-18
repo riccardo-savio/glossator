@@ -1,9 +1,9 @@
 import pytest
-from tests.fakes import HashEmbedder
+from tests.fakes import HashEmbedder, set_chat_override
 
 from kiwi.answer import NO_CONTEXT_ANSWER
 from kiwi.domain import Corpus
-from kiwi.errors import NotFoundError
+from kiwi.errors import LLMOutputError, NotFoundError
 from kiwi.strategies.base import AskRequest, get_strategy
 from kiwi.workflows.ask import ask_wf
 
@@ -49,3 +49,13 @@ def test_ask_on_empty_corpus_skips_llm(dbos_runtime, empty_corpus_it, scripted_c
 def test_ask_unknown_corpus_raises(dbos_runtime):
     with pytest.raises(NotFoundError):
         ask_wf(AskRequest(question="x", corpus_id="nope"))
+
+
+def test_ask_llm_output_error_propagates(dbos_runtime, conn, indexed_gdpr, scripted_chat):
+    class BrokenChat:
+        def complete_json(self, messages, schema):
+            raise LLMOutputError("not valid JSON after retry")
+
+    set_chat_override(BrokenChat())
+    with pytest.raises(LLMOutputError):
+        ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr"))

@@ -16,3 +16,7 @@ class LLMOutputError(KiwiError):
 
 class NotFoundError(KiwiError):
     """A requested entity does not exist."""
+
+
+class InferenceError(KiwiError):
+    """The chat or embedding endpoint failed or returned an unusable response."""

@@ -1,4 +1,5 @@
 import json
+import pickle
 
 import httpx
 import pytest
@@ -6,7 +7,13 @@ from pydantic import BaseModel
 from tests.fakes import CitingChat, HashEmbedder, ScriptedChat
 
 from kiwi.config import Settings
-from kiwi.errors import ConfigError, LLMOutputError
+from kiwi.errors import (
+    ConfigError,
+    InferenceError,
+    LLMOutputError,
+    NotFoundError,
+    SourceError,
+)
 from kiwi.inference.base import Usage
 from kiwi.inference.factory import _load, get_chat_model, get_embedder
 from kiwi.inference.openai_compat import OpenAIChat, OpenAIEmbedder
@@ -211,3 +218,75 @@ def test_scripted_chat_dict_str_and_exhaustion():
     assert chat_.calls == 2 and chat_.received == [MSGS, MSGS]
     with pytest.raises(AssertionError):
         chat_.complete_json(MSGS, Answer)
+
+
+def status_handler(code):
+    def handler(_request):
+        return httpx.Response(code, json={"error": {"message": "Incorrect API key provided"}})
+
+    return handler
+
+
+def client_with(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def roundtrip(err):
+    return pickle.loads(pickle.dumps(err))
+
+
+def test_embedder_401_becomes_picklable_inference_error():
+    emb = OpenAIEmbedder("http://x/v1", "sk-secret", "m", 4, 2, client_with(status_handler(401)))
+    with pytest.raises(InferenceError, match=r"embedding endpoint error: 401 .*Incorrect") as ei:
+        emb.embed(["a"])
+    assert "sk-secret" not in str(ei.value)
+    assert str(roundtrip(ei.value)) == str(ei.value)
+
+
+def test_chat_401_becomes_picklable_inference_error():
+    c = OpenAIChat("http://x/v1", "sk-secret", "m", http_client=client_with(status_handler(401)))
+    with pytest.raises(InferenceError, match=r"chat endpoint error: 401 .*Incorrect") as ei:
+        c.complete_json(MSGS, Answer)
+    assert "sk-secret" not in str(ei.value)
+    assert str(roundtrip(ei.value)) == str(ei.value)
+
+
+def _refuse(request):
+    raise httpx.ConnectError("refused", request=request)
+
+
+def test_embedder_connection_error_becomes_inference_error():
+    emb = OpenAIEmbedder("http://x/v1", "", "m", 4, 2, client_with(_refuse))
+    with pytest.raises(InferenceError, match="embedding endpoint error"):
+        emb.embed(["a"])
+
+
+def test_chat_connection_error_becomes_inference_error():
+    c = OpenAIChat("http://x/v1", "", "m", http_client=client_with(_refuse))
+    with pytest.raises(InferenceError, match="chat endpoint error"):
+        c.complete_json(MSGS, Answer)
+
+
+def test_chat_empty_choices_is_invalid_output():
+    def handler(_body, _n):
+        return {"id": "x", "object": "chat.completion", "created": 0, "model": "m", "choices": []}
+
+    with pytest.raises(LLMOutputError):
+        chat(Mock(handler)).complete_json(MSGS, Answer)
+
+
+def test_embedder_wrong_vector_count_raises_inference_error():
+    def handler(body, _n):
+        data = [{"object": "embedding", "index": 0, "embedding": [1.0] * 4}]
+        return {"object": "list", "model": "m", "data": data, "usage": {}}
+
+    with pytest.raises(InferenceError, match="1 vectors for 2 inputs"):
+        embedder(Mock(handler), batch_size=8).embed(["a", "b"])
+
+
+@pytest.mark.parametrize(
+    "cls", [InferenceError, LLMOutputError, ConfigError, SourceError, NotFoundError]
+)
+def test_kiwi_errors_survive_pickle(cls):
+    err = roundtrip(cls("something broke"))
+    assert type(err) is cls and str(err) == "something broke"

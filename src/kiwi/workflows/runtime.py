@@ -8,6 +8,7 @@ Queues are rows in the DBOS system database (dbos 3.6), so they can only be regi
 once DBOS is launched; ``ingest_queue()`` looks the queue up when a workflow needs it.
 """
 
+import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -16,12 +17,20 @@ from dbos import DBOS, Queue
 from kiwi.config import Settings
 from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
-from kiwi.errors import ConfigError
+from kiwi.errors import ConfigError, KiwiError
 
 APP_NAME = "kiwi"
 INGEST_QUEUE = "ingest"
 
 _settings: Settings | None = None
+
+
+class _HideExpectedErrors(logging.Filter):
+    """Drop DBOS's traceback log for ``KiwiError``: the CLI reports it as a one-line message."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        return not isinstance(exc, KiwiError)
 
 
 def init_dbos(settings: Settings) -> None:
@@ -53,6 +62,7 @@ def init_dbos(settings: Settings) -> None:
             }
         )
         DBOS.launch()
+        logging.getLogger("dbos").addFilter(_HideExpectedErrors())
         DBOS.register_queue(
             INGEST_QUEUE,
             global_concurrency=settings.ingest_concurrency,

@@ -120,3 +120,18 @@ def fake_chat_factory(settings) -> CitingChat | ScriptedChat:
 
 def crashing_embedder_factory(settings) -> CrashingEmbedder:
     return CrashingEmbedder(settings.embed_dim)
+
+
+def unauthorized_embedder_factory(settings):
+    """A real OpenAIEmbedder whose endpoint answers 401 (exercises the error translation)."""
+    import httpx
+
+    from kiwi.inference.openai_compat import OpenAIEmbedder
+
+    def deny(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, json={"error": {"message": "Incorrect API key provided"}})
+
+    client = httpx.Client(transport=httpx.MockTransport(deny))
+    return OpenAIEmbedder(
+        settings.embed_base_url, "", settings.embed_model, settings.embed_dim, 8, http_client=client
+    )

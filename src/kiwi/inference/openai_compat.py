@@ -2,7 +2,7 @@ import httpx
 import openai
 from pydantic import ValidationError
 
-from kiwi.errors import ConfigError, LLMOutputError
+from kiwi.errors import ConfigError, InferenceError, LLMOutputError
 from kiwi.inference.base import T, Usage
 
 _SNIPPET_CHARS = 200
@@ -16,6 +16,13 @@ def _client(base_url: str, api_key: str, http_client: httpx.Client | None) -> op
         max_retries=2,
         http_client=http_client,
     )
+
+
+def _endpoint_error(kind: str, exc: openai.APIError) -> InferenceError:
+    """A picklable summary of an SDK error (SDK exceptions cannot be unpickled by DBOS)."""
+    status = getattr(exc, "status_code", None)
+    message = str(getattr(exc, "message", "") or exc)
+    return InferenceError(f"{kind} endpoint error: {f'{status} ' if status else ''}{message}")
 
 
 class OpenAIChat:
@@ -40,18 +47,21 @@ class OpenAIChat:
         content = ""
         error: Exception | None = None
         for _ in range(2):
-            response = self._client.chat.completions.create(
-                model=self._model,
-                messages=messages,
-                response_format=response_format,
-            )
+            try:
+                response = self._client.chat.completions.create(
+                    model=self._model,
+                    messages=messages,
+                    response_format=response_format,
+                )
+            except openai.APIError as exc:
+                raise _endpoint_error("chat", exc) from None
             u = response.usage
             usage += Usage(
                 prompt_tokens=u.prompt_tokens if u else 0,
                 completion_tokens=u.completion_tokens if u else 0,
                 calls=1,
             )
-            content = response.choices[0].message.content or ""
+            content = (response.choices[0].message.content or "") if response.choices else ""
             try:
                 return schema.model_validate_json(content), usage
             except ValidationError as exc:
@@ -84,7 +94,15 @@ class OpenAIEmbedder:
         usage = Usage()
         for start in range(0, len(texts), self._batch_size):
             batch = texts[start : start + self._batch_size]
-            response = self._client.embeddings.create(model=self._model, input=batch)
+            try:
+                response = self._client.embeddings.create(model=self._model, input=batch)
+            except openai.APIError as exc:
+                raise _endpoint_error("embedding", exc) from None
+            if len(response.data) != len(batch):
+                raise InferenceError(
+                    f"embedding endpoint returned {len(response.data)} vectors "
+                    f"for {len(batch)} inputs"
+                )
             for item in sorted(response.data, key=lambda d: d.index):
                 if len(item.embedding) != self.dim:
                     raise ConfigError(
