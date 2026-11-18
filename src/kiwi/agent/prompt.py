@@ -1,5 +1,6 @@
 """Prompts for the agentic strategy."""
 
+from kiwi.answer import CITATIONS_ONLY_IN_FIELD
 from kiwi.domain import Corpus
 
 NUDGE = "You must call one of the tools. Call `answer` when you are ready."
@@ -27,6 +28,11 @@ def build_agent_messages(
         "When you have enough evidence, call `answer` exactly once, in the same language "
         "as the question, citing the chunk ids ([chunk_id]) that appeared in tool results."
     )
+    lines.append(
+        "State only what is supported by the tool results: if a cited text points to an "
+        "article you have not read, read it or leave that detail out."
+    )
+    lines.append(CITATIONS_ONLY_IN_FIELD)
     lines.append(f"You have at most {max_steps} turns.")
     return [
         {"role": "system", "content": " ".join(lines)},

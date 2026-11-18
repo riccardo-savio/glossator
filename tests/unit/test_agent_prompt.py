@@ -1,4 +1,5 @@
 from kiwi.agent.prompt import NUDGE, build_agent_messages
+from kiwi.answer import CITATIONS_ONLY_IN_FIELD, build_messages
 from kiwi.domain import Corpus
 
 CORPUS = Corpus(id="gdpr", name="GDPR", language="it")
@@ -20,3 +21,13 @@ def test_prompt_omits_follow_reference_without_it():
 
 def test_nudge_names_answer():
     assert "`answer`" in NUDGE
+
+
+def test_prompt_keeps_ids_out_of_the_answer_text_and_requires_grounding():
+    system = build_agent_messages("q", CORPUS, ["search", "read_section", "answer"], 8)[0]
+    assert CITATIONS_ONLY_IN_FIELD in system["content"]
+    assert "supported by the tool results" in system["content"]
+
+
+def test_answer_prompt_keeps_ids_out_of_the_answer_text():
+    assert CITATIONS_ONLY_IN_FIELD in build_messages("q", [])[0]["content"]

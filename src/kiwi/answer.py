@@ -12,11 +12,17 @@ NO_CONTEXT_ANSWER: dict[Language, str] = {
     "en": "I found no relevant information in the corpus.",
 }
 
+CITATIONS_ONLY_IN_FIELD = (
+    "Put ids only in the `citations` field, never in the answer text: "
+    "the answer is shown to the reader, who sees the citations listed separately."
+)
+
 SYSTEM_PROMPT = (
     "You answer questions using only the context blocks provided by the user. "
     "Each block starts with its id in square brackets, followed by its heading. "
     "Answer in the same language as the question. "
     "Cite the ids of the blocks you actually used in the `citations` field, exactly as written. "
+    f"{CITATIONS_ONLY_IN_FIELD} "
     "If the context is not sufficient to answer, say so instead of guessing. "
     'Reply with a JSON object: {"answer": string, "citations": [block ids]}.'
 )
