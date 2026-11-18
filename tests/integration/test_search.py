@@ -56,3 +56,22 @@ def test_dense_search_orders_by_cosine_and_skips_null(conn, indexed_gdpr):
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
     conn.execute("update chunks set embedding = null")
     assert dense_search(conn, "gdpr", "plain", vec, k=5) == []
+
+
+def test_keyword_search_multi_term_filtered_on_multi_segment_index(conn, gdpr_sections):
+    from tests.conftest import _index_corpus
+
+    # Every commit writes its own immutable segment instead of buffering rows in the
+    # mutable segment, so the BM25 index ends up with several segments.
+    conn.execute("set paradedb.global_mutable_segment_rows = 0")
+    for corpus in ("gdpr", "other"):
+        for n in range(2):
+            _index_corpus(conn, corpus, gdpr_sections, f"file:{corpus}-{n}")
+    segments = conn.execute("select count(*) from pdb.index_segments('chunks_bm25')").fetchone()[0]
+    assert segments >= 2
+    # fresh statistics make the planner pick the parallel BM25 scan with a bitmap
+    # intersection on chunks_corpus_profile_idx, the plan that used to fail
+    conn.execute("analyze chunks")
+
+    hits = keyword_search(conn, "gdpr", "plain", "basi giuridiche trattamento", "it", k=20)
+    assert hits and all(h.chunk.corpus_id == "gdpr" for h in hits)
