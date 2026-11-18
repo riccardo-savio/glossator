@@ -39,6 +39,14 @@ def get_section(conn: psycopg.Connection, corpus_id: str, section_id: UUID) -> S
     return row_to_section(row)
 
 
+def section_id_of_chunk(conn: psycopg.Connection, corpus_id: str, chunk_id: UUID) -> UUID | None:
+    """Section a chunk of this corpus belongs to; None if no such chunk in the corpus."""
+    row = conn.execute(
+        "SELECT section_id FROM chunks WHERE id = %s AND corpus_id = %s", (chunk_id, corpus_id)
+    ).fetchone()
+    return row[0] if row else None
+
+
 def ancestors(conn: psycopg.Connection, section_id: UUID) -> list[Section]:
     """Ancestors of a section, from its parent up to the root."""
     rows = conn.execute(

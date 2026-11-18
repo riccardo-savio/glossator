@@ -10,7 +10,7 @@ from uuid import UUID
 import psycopg
 from pydantic import BaseModel
 
-from kiwi.domain import Chunk, Corpus, ScoredChunk
+from kiwi.domain import Chunk, Corpus, ScoredChunk, Section
 from kiwi.errors import NotFoundError
 from kiwi.inference.base import Embedder, ToolCall, ToolSpec, Usage
 from kiwi.retrieval import search_chunks
@@ -20,13 +20,19 @@ from kiwi.store.sections import (
     get_section,
     outgoing_references,
     section_chunks,
+    section_id_of_chunk,
 )
 
 SEARCH_K = 6
-SNIPPET_CHARS = 1500
+SNIPPET_CHARS = 2500
 READ_CHAR_LIMIT = 12000
 
-_SECTION_ID = {"section_id": {"type": "string", "description": "A section id (UUID)."}}
+_SECTION_ID = {
+    "section_id": {
+        "type": "string",
+        "description": "A section id (UUID); a chunk id is also accepted.",
+    }
+}
 
 TOOL_SPECS: dict[str, ToolSpec] = {
     "search": ToolSpec(
@@ -122,8 +128,28 @@ def _section_id_arg(args: dict) -> UUID:
         raise _InputError(f"'section_id' must be a UUID copied from a result, got {raw!r}") from e
 
 
-def _snippet(text: str) -> str:
-    return text if len(text) <= SNIPPET_CHARS else text[:SNIPPET_CHARS] + "…"
+def _section(conn: psycopg.Connection, corpus: Corpus, args: dict) -> Section:
+    """The section named by ``section_id``; a chunk id resolves to its section.
+
+    Search results show both ids and models often pass the ``[chunk_id]`` instead.
+    """
+    wanted = _section_id_arg(args)
+    try:
+        return get_section(conn, corpus.id, wanted)
+    except NotFoundError:
+        owner = section_id_of_chunk(conn, corpus.id, wanted)
+        if owner is None:
+            raise
+        return get_section(conn, corpus.id, owner)
+
+
+def _snippet(chunk: Chunk) -> str:
+    if len(chunk.text) <= SNIPPET_CHARS:
+        return chunk.text
+    return (
+        chunk.text[:SNIPPET_CHARS]
+        + f"… (truncated: read_section {chunk.section_id} for the full text)"
+    )
 
 
 def _search(
@@ -139,8 +165,7 @@ def _search(
     if not chunks:
         return f'No results for "{query}".', [], usage
     blocks = [
-        f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})\n"
-        f"{_snippet(sc.chunk.text)}"
+        f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})\n{_snippet(sc.chunk)}"
         for sc in chunks
     ]
     header = f'Found {len(chunks)} chunks for "{query}" ({mode}):'
@@ -150,7 +175,7 @@ def _search(
 def _read_section(
     conn: psycopg.Connection, args: dict, corpus: Corpus, profile: str
 ) -> tuple[str, list[ScoredChunk], Usage]:
-    section = get_section(conn, corpus.id, _section_id_arg(args))
+    section = _section(conn, corpus, args)
     lines = [f"Section {section.id}: {section.label} — {section.heading}"]
     chunks: list[Chunk] = section_chunks(conn, section.id, profile)
     if not chunks:
@@ -179,7 +204,7 @@ def _read_section(
 def _follow_reference(
     conn: psycopg.Connection, args: dict, corpus: Corpus
 ) -> tuple[str, list[ScoredChunk], Usage]:
-    section = get_section(conn, corpus.id, _section_id_arg(args))
+    section = _section(conn, corpus, args)
     refs = outgoing_references(conn, section.id)
     if not refs:
         return f"No resolved references from {section.label}.", [], Usage()

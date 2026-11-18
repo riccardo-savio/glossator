@@ -6,7 +6,7 @@ from tests.fakes import HashEmbedder
 
 import kiwi.agent.tools as tools
 from kiwi.agent.tools import READ_CHAR_LIMIT, TOOL_SPECS, execute_tool, tool_names
-from kiwi.domain import Corpus, document_id, section_id
+from kiwi.domain import Corpus, chunk_id, document_id, section_id
 from kiwi.inference.base import ToolCall
 
 GDPR = Corpus(id="gdpr", name="GDPR", language="it")
@@ -103,3 +103,30 @@ def test_follow_reference_not_allowed_when_hidden(conn, indexed_gdpr, sid):
         allowed=tool_names(has_references=False),
     )
     assert not out.ok
+
+
+def test_read_section_accepts_a_chunk_id(conn, indexed_gdpr, sid):
+    # models confuse the [chunk_id] and the section id shown in search results
+    paragraph = sid("art-6/par-1")
+    out = run_tool(conn, "read_section", {"section_id": str(chunk_id(paragraph, "plain", 0))})
+    assert out.ok and out.content.startswith(f"Section {paragraph}:")
+
+
+def test_follow_reference_accepts_a_chunk_id(conn, indexed_gdpr, sid):
+    out = run_tool(
+        conn, "follow_reference", {"section_id": str(chunk_id(sid("art-6/par-1"), "plain", 0))}
+    )
+    assert out.ok
+
+
+def test_chunk_id_of_another_corpus_is_rejected(conn, two_corpora_indexed):
+    other = section_id(document_id("other", "file:other"), "art-6/par-1")
+    out = run_tool(conn, "read_section", {"section_id": str(chunk_id(other, "plain", 0))})
+    assert not out.ok and out.content.startswith("error: ")
+
+
+def test_truncated_snippet_says_how_to_read_the_rest(conn, indexed_gdpr, monkeypatch):
+    monkeypatch.setattr(tools, "SNIPPET_CHARS", 40)
+    out = run_tool(conn, "search", {"query": "consenso", "mode": "keyword"})
+    first = out.chunks[0].chunk
+    assert f"(truncated: read_section {first.section_id} for the full text)" in out.content
