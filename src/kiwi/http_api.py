@@ -1,0 +1,74 @@
+"""HTTP API: start asks, read run status, stream run steps over SSE."""
+
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+
+from dbos import DBOS
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
+
+from kiwi.config import Settings
+from kiwi.errors import KiwiError, NotFoundError
+from kiwi.runs import RunDetail, RunSummary, follow_run, get_run, list_runs
+from kiwi.store.repository import get_corpus
+from kiwi.strategies.base import AskRequest
+from kiwi.workflows.ask import ask_wf
+from kiwi.workflows.runtime import dbos_session, open_connection
+
+
+class AskAccepted(BaseModel):
+    run_id: str
+
+
+def _frame(event: str, data: str) -> str:
+    return f"event: {event}\ndata: {data}\n\n"
+
+
+def _events(run_id: str, poll_s: float) -> Iterator[str]:
+    for step in follow_run(DBOS, run_id, poll_s):
+        yield _frame("step", step.model_dump_json())
+    yield _frame("done", get_run(DBOS, run_id).model_dump_json())
+
+
+def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        with dbos_session(settings):
+            yield
+
+    app = FastAPI(title="kiwi", lifespan=lifespan)
+
+    @app.exception_handler(NotFoundError)
+    def not_found(_: Request, exc: NotFoundError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
+    @app.exception_handler(KiwiError)
+    def kiwi_error(_: Request, exc: KiwiError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=500)
+
+    @app.post("/ask", status_code=202)
+    def ask(request: AskRequest) -> AskAccepted:
+        with open_connection() as conn:
+            get_corpus(conn, request.corpus_id)
+        handle = DBOS.start_workflow(ask_wf, request)
+        return AskAccepted(run_id=handle.workflow_id)
+
+    @app.get("/runs")
+    def runs(limit: int = 20) -> list[RunSummary]:
+        return list_runs(DBOS, limit)
+
+    @app.get("/runs/{run_id}")
+    def run(run_id: str) -> RunDetail:
+        return get_run(DBOS, run_id)
+
+    @app.get("/runs/{run_id}/events")
+    def run_events(run_id: str) -> StreamingResponse:
+        get_run(DBOS, run_id)  # unknown id: plain 404, before the stream opens
+        return StreamingResponse(
+            _events(run_id, poll_s),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    return app

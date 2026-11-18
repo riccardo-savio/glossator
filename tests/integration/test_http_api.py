@@ -1,0 +1,100 @@
+"""HTTP API: run status and SSE step streaming."""
+
+import json
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+from tests.fakes import calls
+
+from kiwi.http_api import create_app
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def client(dbos_runtime):
+    with TestClient(create_app(dbos_runtime, poll_s=0.05)) as c:
+        yield c
+
+
+def wait_terminal(client, run_id, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        run = client.get(f"/runs/{run_id}").json()
+        if run["status"] in {"SUCCESS", "ERROR", "CANCELLED"}:
+            return run
+        time.sleep(0.05)
+    raise AssertionError(f"run {run_id} did not finish")
+
+
+def parse_sse(lines):
+    """Yield (event, data) for each SSE frame in an iterable of lines."""
+    event = None
+    for line in lines:
+        if line.startswith("event: "):
+            event = line[len("event: ") :]
+        elif line.startswith("data: "):
+            yield event, json.loads(line[len("data: ") :])
+            event = None
+
+
+def test_post_ask_then_get_run(client, indexed_gdpr):
+    r = client.post(
+        "/ask", json={"question": "consenso", "corpus_id": "gdpr", "strategy": "agentic"}
+    )
+    assert r.status_code == 202
+    run = wait_terminal(client, r.json()["run_id"])
+    assert run["status"] == "SUCCESS" and run["result"]["citations"]
+    assert client.get("/runs?limit=5").json()[0]["run_id"] == run["run_id"]
+
+
+def test_unknown_corpus_is_404_and_starts_nothing(client, conn):
+    before = len(client.get("/runs?limit=100").json())
+    r = client.post("/ask", json={"question": "x", "corpus_id": "nope"})
+    assert r.status_code == 404
+    assert "nope" in r.json()["detail"]
+    assert len(client.get("/runs?limit=100").json()) == before
+
+
+def test_unknown_run_is_404(client):
+    assert client.get("/runs/nope").status_code == 404
+    assert client.get("/runs/nope/events").status_code == 404
+
+
+def test_empty_question_is_422(client):
+    assert client.post("/ask", json={"question": " ", "corpus_id": "gdpr"}).status_code == 422
+
+
+def test_sse_streams_live_steps_then_done(client, indexed_gdpr, scripted_chat):
+    scripted_chat.gate = threading.Event()
+    scripted_chat.responses = [calls(("answer", {"text": "x", "citations": []}))]
+    run_id = client.post(
+        "/ask", json={"question": "q", "corpus_id": "gdpr", "strategy": "agentic"}
+    ).json()["run_id"]
+    events = []
+    with client.stream("GET", f"/runs/{run_id}/events") as s:
+        assert s.headers["content-type"].startswith("text/event-stream")
+        assert s.headers["cache-control"] == "no-cache"
+        for event, data in parse_sse(s.iter_lines()):
+            events.append((event, data))
+            if event == "step" and data["name"] == "capabilities_step":
+                scripted_chat.gate.set()
+    assert [d["name"] for e, d in events if e == "step"] == [
+        "corpus_step",
+        "capabilities_step",
+        "agent_turn_step",
+    ]
+    assert events[-1][0] == "done" and events[-1][1]["status"] == "SUCCESS"
+
+
+def test_sse_on_finished_run_replays_all_steps(client, indexed_gdpr):
+    run_id = client.post("/ask", json={"question": "consenso", "corpus_id": "gdpr"}).json()[
+        "run_id"
+    ]
+    detail = wait_terminal(client, run_id)
+    with client.stream("GET", f"/runs/{run_id}/events") as s:
+        events = list(parse_sse(s.iter_lines()))
+    assert len([e for e, _ in events if e == "step"]) == len(detail["steps"])
+    assert events[-1][0] == "done"

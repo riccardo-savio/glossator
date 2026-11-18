@@ -104,6 +104,28 @@ Tools:
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
 
+## HTTP API
+
+`kiwi serve` starts the HTTP API on `127.0.0.1:8000` (`--host`, `--port`). There is no
+authentication, so keep it on localhost. `POST /ask` returns a run id immediately; poll the run
+or stream its steps.
+
+```bash
+uv run kiwi serve
+
+curl -s -X POST localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "Quando serve il consenso?", "corpus_id": "gdpr", "strategy": "agentic"}'
+# {"run_id": "..."}
+
+curl -s localhost:8000/runs/<run_id>          # status, steps and result
+curl -s 'localhost:8000/runs?limit=5'         # recent runs
+curl -N localhost:8000/runs/<run_id>/events   # live steps over SSE
+```
+
+The event stream emits one `step` event per completed step, then a `done` event with the full
+run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus
+or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
+
 ## Configuration
 
 See `.env.example`; every variable is documented there.
@@ -119,8 +141,9 @@ See `.env.example`; every variable is documented there.
 
 ```
 src/kiwi/
-  cli.py          Typer CLI (db, corpus, ingest, ask, runs, mcp)
+  cli.py          Typer CLI (db, corpus, ingest, ask, runs, mcp, serve)
   mcp_server.py   MCP server (ask, search, list_corpora tools)
+  http_api.py     HTTP API (ask, runs, SSE step stream)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
   runs.py         run inspection from DBOS checkpoints
   workflows/      DBOS runtime, durable ingestion and ask workflows
@@ -144,8 +167,7 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 
 ## Roadmap
 
-- Plan 2: agentic retrieval strategy and run inspection (done: this CLI); MCP server and
-  HTTP + SSE API (in progress).
+- Plan 2 (done): agentic retrieval strategy, run inspection, MCP server, HTTP + SSE API.
 - Plan 3: contextual retrieval, reranker, evaluation harness, OpenTelemetry.
 
 ## License

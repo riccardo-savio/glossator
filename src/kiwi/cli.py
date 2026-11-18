@@ -261,6 +261,20 @@ def mcp() -> None:
             shutdown_dbos()
 
 
+@app.command()
+def serve(
+    host: Annotated[str, typer.Option(help="Interface to listen on.")] = "127.0.0.1",
+    port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8000,
+) -> None:
+    """Serve the HTTP API (ask, runs, SSE step stream). No authentication: keep it local."""
+    import uvicorn
+
+    from kiwi.http_api import create_app
+
+    with clean_errors():
+        uvicorn.run(create_app(get_settings()), host=host, port=port)
+
+
 def format_result(result: AskResult) -> str:
     lines = [result.answer, ""]
     if result.citations:
