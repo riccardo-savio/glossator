@@ -1,0 +1,146 @@
+"""Durable ingestion: fetch → parse → chunk → embed, one checkpointed DBOS step each.
+
+Steps exchange ids, counts and ``Usage`` only; document text stays in Postgres. A process
+that dies mid-ingestion is resumed by the next launch from the last completed step.
+"""
+
+from dataclasses import dataclass
+from uuid import UUID
+
+import psycopg
+from dbos import DBOS
+
+from kiwi.chunking import chunk_sections
+from kiwi.db.connection import connect
+from kiwi.domain import SectionRef, build_sections, document_id
+from kiwi.inference.base import Usage
+from kiwi.inference.factory import get_embedder
+from kiwi.parsing.eurlex import parse_eurlex
+from kiwi.parsing.references import extract_refs
+from kiwi.sources.eurlex import fetch_source
+from kiwi.store.repository import (
+    IndexCounts,
+    chunks_missing_embedding,
+    get_corpus,
+    index_counts,
+    load_raw,
+    load_sections,
+    replace_chunks,
+    replace_sections,
+    save_document,
+    set_embeddings,
+)
+from kiwi.workflows.runtime import current_settings, ingest_queue
+
+
+@dataclass(frozen=True)
+class IngestReport:
+    document_id: str
+    sections: int
+    refs: int
+    chunks: int
+    embed_usage: Usage
+    skipped: bool
+
+
+def _connect() -> psycopg.Connection:
+    conn = connect(current_settings())
+    conn.autocommit = True
+    return conn
+
+
+def _enclosing_article(key: str) -> str | None:
+    """'art-6/par-1/pt-a' -> 'art-6'; None outside articles (recitals, chapters, annexes)."""
+    head = key.split("/", 1)[0]
+    return head if head.startswith("art-") else None
+
+
+@DBOS.step()
+def fetch_step(corpus_id: str, source: str) -> tuple[str, bool]:
+    """Store the source's raw HTML; return (document id, whether the content changed)."""
+    doc_id = document_id(corpus_id, source)
+    with _connect() as conn:
+        corpus = get_corpus(conn, corpus_id)
+        html = fetch_source(source, corpus.language)
+        title = parse_eurlex(html).title
+        changed = save_document(conn, doc_id, corpus_id, source, title, html)
+    return str(doc_id), changed
+
+
+@DBOS.step()
+def parse_step(document_id: str) -> tuple[int, int]:
+    """Parse the stored HTML into sections and refs; return (sections, refs)."""
+    doc_id = UUID(document_id)
+    with _connect() as conn:
+        sections = build_sections(doc_id, parse_eurlex(load_raw(conn, doc_id)))
+        refs = [
+            SectionRef(src_section_id=s.id, raw=r.raw, target_key=r.target_key, external=r.external)
+            for s in sections
+            for r in extract_refs(s.text, _enclosing_article(s.key))
+        ]
+        replace_sections(conn, doc_id, sections, refs)
+    return len(sections), len(refs)
+
+
+@DBOS.step()
+def chunk_step(document_id: str, corpus_id: str, profile: str) -> int:
+    """Chunk the stored sections for ``profile`` (embeddings start empty); return the count."""
+    doc_id = UUID(document_id)
+    with _connect() as conn:
+        corpus = get_corpus(conn, corpus_id)
+        chunks = chunk_sections(load_sections(conn, doc_id), corpus_id, corpus.name, profile)
+        replace_chunks(conn, doc_id, profile, chunks, corpus.language)
+    return len(chunks)
+
+
+@DBOS.step()
+def embed_step(document_id: str, profile: str) -> Usage:
+    """Embed the chunks still missing an embedding, batch by batch."""
+    doc_id = UUID(document_id)
+    settings = current_settings()
+    embedder = get_embedder(settings)
+    usage = Usage()
+    with _connect() as conn:
+        while batch := chunks_missing_embedding(conn, doc_id, profile, settings.embed_batch_size):
+            vectors, batch_usage = embedder.embed([c.heading + "\n" + c.text for c in batch])
+            set_embeddings(conn, [(c.id, v) for c, v in zip(batch, vectors, strict=True)])
+            usage += batch_usage
+    return usage
+
+
+@DBOS.step()
+def counts_step(document_id: str, profile: str) -> IndexCounts:
+    with _connect() as conn:
+        return index_counts(conn, UUID(document_id), profile)
+
+
+@DBOS.workflow()
+def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> IngestReport:
+    doc_id, changed = fetch_step(corpus_id, source)
+    if not changed:
+        stored = counts_step(doc_id, profile)
+        if stored.chunks:
+            # Same content, already chunked: only embed what is missing (e.g. after a crash).
+            usage = embed_step(doc_id, profile) if stored.missing_embeddings else Usage()
+            return IngestReport(
+                doc_id,
+                stored.sections,
+                stored.refs,
+                stored.chunks,
+                usage,
+                skipped=not stored.missing_embeddings,
+            )
+    sections, refs = parse_step(doc_id)
+    chunks = chunk_step(doc_id, corpus_id, profile)
+    usage = embed_step(doc_id, profile)
+    return IngestReport(doc_id, sections, refs, chunks, usage, skipped=False)
+
+
+@DBOS.workflow()
+def ingest_corpus_wf(
+    corpus_id: str, sources: list[str], profile: str = "plain"
+) -> list[IngestReport]:
+    """Ingest each source as its own workflow on the ingest queue; reports in source order."""
+    queue = ingest_queue()
+    handles = [queue.enqueue(ingest_document_wf, corpus_id, s, profile) for s in sources]
+    return [h.get_result() for h in handles]

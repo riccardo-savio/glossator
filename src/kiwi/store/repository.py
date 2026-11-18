@@ -1,6 +1,7 @@
 """Persistence for corpora, documents, sections, references and chunks."""
 
 import hashlib
+from dataclasses import dataclass
 from uuid import UUID
 
 import psycopg
@@ -9,6 +10,16 @@ from kiwi.domain import Chunk, Corpus, Language, Section, SectionRef
 from kiwi.errors import NotFoundError
 
 CHUNK_COLS = "id, section_id, document_id, corpus_id, profile, ordinal, heading, text, context"
+
+
+@dataclass(frozen=True)
+class IndexCounts:
+    """What is stored for a document: sections and refs, chunks of one profile."""
+
+    sections: int
+    refs: int
+    chunks: int
+    missing_embeddings: int
 
 
 def vector_literal(vector: list[float]) -> str:
@@ -189,3 +200,16 @@ def set_embeddings(conn: psycopg.Connection, items: list[tuple[UUID, list[float]
             "UPDATE chunks SET embedding = %s::vector WHERE id = %s",
             [(vector_literal(vec), cid) for cid, vec in items],
         )
+
+
+def index_counts(conn: psycopg.Connection, doc_id: UUID, profile: str) -> IndexCounts:
+    row = conn.execute(
+        "SELECT (SELECT count(*) FROM sections WHERE document_id = %(doc)s),"
+        " (SELECT count(*) FROM section_refs r JOIN sections s ON s.id = r.src_section_id"
+        "  WHERE s.document_id = %(doc)s),"
+        " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s),"
+        " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s"
+        "  AND embedding IS NULL)",
+        {"doc": doc_id, "profile": profile},
+    ).fetchone()
+    return IndexCounts(*row)

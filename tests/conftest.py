@@ -1,7 +1,10 @@
+import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
 import pytest
+from psycopg import sql
 from testcontainers.community.postgres import PostgresContainer
 
 from kiwi.db.migrate import migrate
@@ -20,6 +23,53 @@ def pg_url():
         with psycopg.connect(url, autocommit=True) as c:
             migrate(c, embed_dim=TEST_EMBED_DIM)
         yield url
+
+
+@pytest.fixture
+def make_database(pg_url):
+    """Factory: create an empty database on the test container and return its URL.
+
+    For tests that need their own DBOS system tables (e.g. subprocesses recovering
+    workflows), isolated from the in-process ``dbos_runtime``. Dropped at teardown.
+    """
+    created: list[str] = []
+
+    def make() -> str:
+        name = f"kiwi_{uuid.uuid4().hex[:12]}"
+        with psycopg.connect(pg_url, autocommit=True) as c:
+            c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        created.append(name)
+        return urlsplit(pg_url)._replace(path=f"/{name}").geturl()
+
+    yield make
+    with psycopg.connect(pg_url, autocommit=True) as c:
+        for name in created:
+            c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@pytest.fixture(scope="session")
+def dbos_runtime(pg_url):
+    """DBOS launched in-process on the test database, with the inference fakes.
+
+    The settings are built from ``fake_env`` without leaking it into ``os.environ``.
+    """
+    from tests.fakes import fake_env
+
+    from kiwi.config import Settings
+    from kiwi.workflows.runtime import init_dbos, shutdown_dbos
+
+    with pytest.MonkeyPatch.context() as mp:
+        for key, value in fake_env(pg_url).items():
+            mp.setenv(key, value)
+        settings = Settings(_env_file=None)
+    init_dbos(settings)
+    yield settings
+    shutdown_dbos()
+
+
+@pytest.fixture(scope="session")
+def gdpr_fixture_source() -> str:
+    return f"file:{FIXTURES / 'gdpr_excerpt.html'}"
 
 
 @pytest.fixture

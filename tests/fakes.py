@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import re
 
 from kiwi.inference.base import T, Usage
@@ -71,9 +72,42 @@ class CitingChat:
         return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
 
 
+class CrashingEmbedder(HashEmbedder):
+    """HashEmbedder that kills the process on ``embed`` while the crash flag file exists.
+
+    The flag file (path in ``KIWI_TEST_CRASH_FLAG``) is deleted before exiting, so only
+    the first ``embed`` call crashes: a restarted process embeds normally.
+    """
+
+    def embed(self, texts: list[str]) -> tuple[list[list[float]], Usage]:
+        flag = os.environ.get("KIWI_TEST_CRASH_FLAG")
+        if flag and os.path.exists(flag):
+            os.remove(flag)
+            os._exit(1)
+        return super().embed(texts)
+
+
+def fake_env(database_url: str) -> dict[str, str]:
+    """Environment that points kiwi at ``database_url`` and wires in the fakes (no network)."""
+    return {
+        "DATABASE_URL": database_url,
+        "EMBED_DIM": "8",
+        "LLM_BASE_URL": "http://llm.invalid/v1",
+        "LLM_MODEL": "fake-chat",
+        "EMBED_BASE_URL": "http://embed.invalid/v1",
+        "EMBED_MODEL": "fake-embed",
+        "KIWI_CHAT_FACTORY": "tests.fakes:fake_chat_factory",
+        "KIWI_EMBEDDER_FACTORY": "tests.fakes:fake_embedder_factory",
+    }
+
+
 def fake_embedder_factory(settings) -> HashEmbedder:
     return HashEmbedder(settings.embed_dim)
 
 
 def fake_chat_factory(settings) -> CitingChat:
     return CitingChat()
+
+
+def crashing_embedder_factory(settings) -> CrashingEmbedder:
+    return CrashingEmbedder(settings.embed_dim)

@@ -7,6 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
+    "dbos==3.6.0",
     "httpx>=0.28.1",
     "openai>=3.55.1",
     "pgvector>=0.5.1",
@@ -14,6 +15,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "selectolax>=1.0.2",
     "tiktoken>=0.14.0",
+    "typer>=0.29.2",
 ]
 
 [project.scripts]

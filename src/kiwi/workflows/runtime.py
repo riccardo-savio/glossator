@@ -1,0 +1,113 @@
+"""The process-wide DBOS runtime, on kiwi's own Postgres database.
+
+DBOS keeps its system tables (workflow status, step checkpoints, queues) in the ``dbos``
+schema of ``DATABASE_URL``: one database holds both kiwi's data and workflow state.
+
+DBOS is a singleton: ``init_dbos`` launches it once per process and is a no-op afterwards.
+Queues are rows in the DBOS system database (dbos 3.6), so they can only be registered
+once DBOS is launched; ``ingest_queue()`` looks the queue up when a workflow needs it.
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from dbos import DBOS, Queue
+
+from kiwi.config import Settings
+from kiwi.db.connection import connect
+from kiwi.db.migrate import check_embed_dim, migrate
+from kiwi.errors import ConfigError
+
+APP_NAME = "kiwi"
+INGEST_QUEUE = "ingest"
+
+_settings: Settings | None = None
+
+
+def init_dbos(settings: Settings) -> None:
+    """Migrate the schema, check ``EMBED_DIM``, launch DBOS and register the ingest queue.
+
+    Launching also recovers this executor's workflows left pending by a crashed process.
+    """
+    global _settings
+    if _settings is not None:
+        if settings.database_url != _settings.database_url:
+            raise ConfigError("DBOS is already running on another database in this process")
+        return
+    with connect(settings) as conn:
+        migrate(conn, settings.embed_dim)
+        check_embed_dim(conn, settings.embed_dim)
+    # Workflows must be registered before launch: DBOS derives the application version
+    # (which gates recovery) from the registered workflow code.
+    import kiwi.workflows.ingest  # noqa: F401
+
+    # Set before launch: recovered workflows may start running steps right away.
+    _settings = settings
+    try:
+        DBOS(
+            config={
+                "name": APP_NAME,
+                "system_database_url": settings.database_url,
+                "log_level": "WARNING",
+            }
+        )
+        DBOS.launch()
+        DBOS.register_queue(
+            INGEST_QUEUE,
+            global_concurrency=settings.ingest_concurrency,
+            on_conflict="always_update",
+        )
+    except BaseException:
+        _settings = None
+        DBOS.destroy()
+        raise
+
+
+def shutdown_dbos() -> None:
+    """Stop DBOS; workflows still running are recovered by the next launch."""
+    global _settings
+    DBOS.destroy()
+    _settings = None
+
+
+@contextmanager
+def dbos_session(settings: Settings) -> Iterator[None]:
+    """Run a block with DBOS launched; shut it down afterwards only if this block launched it."""
+    owner = _settings is None
+    init_dbos(settings)
+    try:
+        yield
+    finally:
+        if owner:
+            shutdown_dbos()
+
+
+def current_settings() -> Settings:
+    """Settings the runtime was launched with (used by workflow steps)."""
+    if _settings is None:
+        raise ConfigError("DBOS runtime not initialized: call init_dbos first")
+    return _settings
+
+
+def ingest_queue() -> Queue:
+    queue = DBOS.retrieve_queue(INGEST_QUEUE)
+    if queue is None:
+        raise ConfigError(f"queue {INGEST_QUEUE!r} not registered: call init_dbos first")
+    return queue
+
+
+def wait_for_pending_workflows() -> int:
+    """Wait until every pending or enqueued workflow of this application version finishes.
+
+    Launch has already re-enqueued the workflows a crashed process left pending; this only
+    waits for them (and anything else in flight). Returns how many workflows it waited for.
+    """
+    pending = DBOS.list_workflows(
+        status=["PENDING", "ENQUEUED"],
+        app_version=DBOS.application_version,
+        load_input=False,
+        load_output=False,
+    )
+    for workflow in pending:
+        DBOS.retrieve_workflow(workflow.workflow_id).get_result()
+    return len(pending)

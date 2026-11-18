@@ -1,3 +1,5 @@
+import threading
+
 import psycopg
 import pytest
 
@@ -46,3 +48,29 @@ def test_bm25_per_language_stemming(conn):
     it = conn.execute("select count(*) from chunks where text_it @@@ 'macchina'").fetchone()[0]
     en = conn.execute("select count(*) from chunks where text_en @@@ 'machine'").fetchone()[0]
     assert (it, en) == (1, 1)
+
+
+@pytest.mark.integration
+def test_concurrent_migrations_do_not_conflict(make_database):
+    url = make_database()
+    start = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def run():
+        try:
+            with psycopg.connect(url) as c:
+                start.wait()
+                migrate(c, embed_dim=8)
+        except BaseException as exc:  # noqa: BLE001 - reported by the assertion below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == []
+    with psycopg.connect(url) as c:
+        check_embed_dim(c, 8)
+        applied = len(list(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql")))
+        assert c.execute("select count(*) from schema_migrations").fetchone()[0] == applied
