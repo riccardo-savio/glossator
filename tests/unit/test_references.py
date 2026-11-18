@@ -30,6 +30,16 @@ CASES = [
     # duplicates collapse, first occurrence wins
     ("l'articolo 6 e ancora l'articolo 6", None, [("art-6", False)]),
     ("articolo 5 e articolo 6, poi articolo 5", None, [("art-5", False), ("art-6", False)]),
+    # a paragraph of an external act is not an internal ref
+    ("il paragrafo 1 della direttiva 95/46/CE", "art-6", [(None, True)]),
+    (
+        "il paragrafo 1 dell'articolo 5 della direttiva (UE) 2016/680",
+        "art-6",
+        [(None, True)],
+    ),
+    # dates and act numbers are not list items
+    ("articolo 5, 12 aprile 2016", None, [("art-5", False)]),
+    ("articolo 6 e 2016/679", None, [("art-6", False)]),
     # bare letters have no paragraph to attach to
     ("di cui alle lettere a) e b)", "art-6", []),
 ]

@@ -13,7 +13,7 @@ number (``regolamento (UE) 2019/1020``, ``direttiva 95/46/CE``), "della medesima
 direttiva", ``TFUE``/``TUE`` or the Charter is external with ``target_key=None``; bare
 mentions of such acts are external too.
 
-Known gaps: bare letters ("lettere a) e b)") cannot be attached to a paragraph and are
+Known gaps: bare lettere with no paragraph ("lettere a) e b)") cannot be attached and are
 ignored; "lettera a bis)" degrades to the paragraph; suffixes such as "articolo 6 bis"
 are ignored; paragraph refs with no resolvable article are dropped; "comma" is not
 modelled.
@@ -34,7 +34,12 @@ class ExtractedRef:
 
 
 _SEP = r"(?:\s*,\s*|\s+(?:e|ed|o)\s+)"
-_NUMS = rf"\d+(?:{_SEP}\d+)*"
+_MONTHS = (
+    r"gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre"
+)
+# a list item is not followed by "/" (act number) nor by a month name (date)
+_NUM = rf"\d+(?![\d/])(?!\s+(?i:{_MONTHS})\b)"
+_NUMS = rf"{_NUM}(?:{_SEP}{_NUM})*"
 _RANGE_OR_NUMS = rf"(?:da\s+\d+\s+a\s+\d+|{_NUMS})"
 _ROMAN = r"[IVXL]+(?![A-Za-z])"
 _ROMANS = rf"{_ROMAN}(?:{_SEP}{_ROMAN})*"
@@ -133,9 +138,8 @@ def extract_refs(text: str, current_article: str | None) -> list[ExtractedRef]:
         else:
             keys = [f"recital-{n}" for n in _DIGITS.findall(m.group("rec_nums"))]
 
-        if not external and not m.group("par"):
-            if (xm := _EXT_SUFFIX.match(text, end)) is not None:
-                external, end = True, xm.end()
+        if not external and (xm := _EXT_SUFFIX.match(text, end)) is not None:
+            external, end = True, xm.end()
         raw = text[m.start() : end]
         if external:
             found.append(ExtractedRef(raw, None, True))
