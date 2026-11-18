@@ -19,13 +19,13 @@ docker compose up -d              # ParadeDB on localhost:5432
 cp .env.example .env              # then edit the model endpoints
 uv run kiwi db init               # create the schema, check EMBED_DIM
 
-uv run kiwi corpus create gdpr --name "GDPR" --lang en
-uv run kiwi corpus create aiact --name "AI Act" --lang en
+uv run kiwi corpus create gdpr --name "GDPR" --lang it
+uv run kiwi corpus create aiact --name "AI Act" --lang it
 uv run kiwi ingest gdpr eurlex:32016R0679
 uv run kiwi ingest aiact eurlex:32024R1689
 
-uv run kiwi ask gdpr "What are the legal bases for processing personal data?"
-uv run kiwi ask aiact "Which systems are high-risk under the AI Act?" --json
+uv run kiwi ask gdpr "Quali sono le basi giuridiche del trattamento?"
+uv run kiwi ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
 ```
 
 `kiwi ask` prints the answer, the numbered citations with their headings, any citations
@@ -36,8 +36,13 @@ Options: `--strategy hybrid|dense`, `--top-k N`.
 If EUR-Lex blocks the download, save the act's HTML from the EUR-Lex site and ingest it
 from disk: `kiwi ingest gdpr file:/path/to/act.html`.
 
-After a crash, `kiwi ingest --recover-only` finishes the workflows left pending and exits
-non-zero if any of them failed.
+Cross-reference extraction and chunk headings ("Considerando", "paragrafo") currently
+support Italian EUR-Lex texts only, so use `--lang it`. Ask questions in the corpus
+language: BM25 uses the corpus language's stemmer.
+
+After any interruption (a crash or Ctrl-C), run `kiwi ingest --recover-only` before
+starting new ingests: it finishes the workflows left pending and exits non-zero if any of
+them failed.
 
 ## Configuration
 
