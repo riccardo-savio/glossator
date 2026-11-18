@@ -9,6 +9,7 @@ from kiwi.domain import (
     ParsedDocument,
     ParsedSection,
     ScoredChunk,
+    build_sections,
     chunk_id,
     document_id,
     section_id,
@@ -89,3 +90,36 @@ def test_chunk_context_defaults_to_none_and_scored_chunk_wraps_it():
     assert chunk.context is None
     scored = ScoredChunk(chunk=chunk, score=0.5)
     assert scored.chunk.text == "testo" and scored.score == 0.5
+
+
+def test_build_sections_assigns_ids_and_resolves_parents():
+    doc = document_id("gdpr", "file:x")
+    parsed = ParsedDocument(
+        title="T",
+        sections=[
+            ParsedSection(
+                key="art-6",
+                kind="article",
+                label="Articolo 6",
+                heading="H",
+                text="",
+                parent_key=None,
+                ordinal=0,
+            ),
+            ParsedSection(
+                key="art-6/par-1",
+                kind="paragraph",
+                label="1.",
+                heading="",
+                text="x",
+                parent_key="art-6",
+                ordinal=1,
+            ),
+        ],
+    )
+    first = build_sections(doc, parsed)
+    assert [s.id for s in first] == [section_id(doc, "art-6"), section_id(doc, "art-6/par-1")]
+    assert first[0].parent_id is None
+    assert first[1].parent_id == first[0].id
+    assert first[1].document_id == doc and first[1].text == "x"
+    assert [s.id for s in build_sections(doc, parsed)] == [s.id for s in first]

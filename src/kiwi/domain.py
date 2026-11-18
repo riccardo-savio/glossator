@@ -100,3 +100,21 @@ def section_id(document_id: uuid.UUID, key: str) -> uuid.UUID:
 def chunk_id(section_id: uuid.UUID, profile: str, ordinal: int) -> uuid.UUID:
     """Id of a chunk, derived from its section, chunking profile and ordinal."""
     return uuid.uuid5(KIWI_NAMESPACE, f"chunk{_SEP}{section_id}{_SEP}{profile}{_SEP}{ordinal}")
+
+
+def build_sections(document_id: uuid.UUID, parsed: ParsedDocument) -> list[Section]:
+    """Turn parsed sections into ``Section`` rows with deterministic ids and resolved parents."""
+    return [
+        Section(
+            id=section_id(document_id, p.key),
+            document_id=document_id,
+            parent_id=section_id(document_id, p.parent_key) if p.parent_key is not None else None,
+            key=p.key,
+            kind=p.kind,
+            label=p.label,
+            heading=p.heading,
+            text=p.text,
+            ordinal=p.ordinal,
+        )
+        for p in parsed.sections
+    ]
