@@ -71,3 +71,24 @@ def test_cli_recover_only_with_nothing_pending(cli_env):
     run(["db", "init"], cli_env)
     r = run(["ingest", "--recover-only"], cli_env)
     assert "0 completed" in r.stdout and "0 failed" in r.stdout
+
+
+def test_cli_embedding_endpoint_error_is_clean(cli_env):
+    env = {**cli_env, "KIWI_EMBEDDER_FACTORY": "tests.fakes:unauthorized_embedder_factory"}
+    run(["db", "init"], env)
+    run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], env)
+    r = run(["ingest", "gdpr", GDPR_FILE_SOURCE], env, check=False)
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "401" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_cli_empty_question_is_clean_error(cli_env):
+    run(["db", "init"], cli_env)
+    r = run(["ask", "gdpr", ""], cli_env, check=False)
+    assert r.returncode == 2 and "question" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_cli_missing_env_is_clean_error(cli_env):
+    env = {k: v for k, v in cli_env.items() if k != "LLM_MODEL"}
+    r = run(["db", "init"], env, check=False)
+    assert r.returncode == 2 and "Traceback" not in r.stderr

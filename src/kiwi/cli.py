@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 import psycopg
 import typer
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 
 from kiwi.config import get_settings
 from kiwi.db.connection import connect
@@ -43,6 +43,12 @@ def clean_errors() -> Iterator[None]:
     except KiwiError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(2) from None
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or 'input'}: {e['msg']}" for e in exc.errors()
+        )
+        typer.echo(f"error: invalid configuration or input: {details}", err=True)
+        raise typer.Exit(2) from None
     except psycopg.OperationalError as exc:
         typer.echo(f"error: database unavailable: {str(exc).strip()}", err=True)
         raise typer.Exit(1) from None
@@ -51,10 +57,11 @@ def clean_errors() -> Iterator[None]:
 @db_app.command("init")
 def db_init() -> None:
     """Create or upgrade the schema and check EMBED_DIM against it."""
-    settings = get_settings()
-    with clean_errors(), connect(settings) as conn:
-        migrate(conn, settings.embed_dim)
-        check_embed_dim(conn, settings.embed_dim)
+    with clean_errors():
+        settings = get_settings()
+        with connect(settings) as conn:
+            migrate(conn, settings.embed_dim)
+            check_embed_dim(conn, settings.embed_dim)
     typer.echo(f"database ready (embedding dimension {settings.embed_dim})")
 
 
@@ -65,9 +72,10 @@ def corpus_create(
     lang: Annotated[Literal["it", "en"], typer.Option(help="Corpus language.")],
 ) -> None:
     """Create a corpus, or update its name and language."""
-    with clean_errors(), connect(get_settings()) as conn:
-        conn.autocommit = True
-        upsert_corpus(conn, Corpus(id=corpus_id, name=name, language=lang))
+    with clean_errors():
+        with connect(get_settings()) as conn:
+            conn.autocommit = True
+            upsert_corpus(conn, Corpus(id=corpus_id, name=name, language=lang))
     typer.echo(f"corpus {corpus_id!r} ready")
 
 
@@ -88,20 +96,21 @@ def ingest(
     if not recover_only and not (corpus_id and sources):
         raise typer.BadParameter("give a corpus id and at least one source")
 
-    with clean_errors(), dbos_session(get_settings()):
-        if recover_only:
-            completed, failed = wait_for_pending_workflows()
-            typer.echo(f"recovered workflows: {completed} completed, {failed} failed")
-            if failed:
-                raise typer.Exit(1)
-            return
-        reports = ingest_corpus_wf(corpus_id, sources, profile)
-        for source, r in zip(sources, reports, strict=True):
-            typer.echo(
-                f"{source}: {r.sections} sections, {r.refs} refs, {r.chunks} chunks, "
-                f"{r.embed_usage.prompt_tokens} embedding tokens"
-                + (" (skipped: unchanged)" if r.skipped else "")
-            )
+    with clean_errors():
+        with dbos_session(get_settings()):
+            if recover_only:
+                completed, failed = wait_for_pending_workflows()
+                typer.echo(f"recovered workflows: {completed} completed, {failed} failed")
+                if failed:
+                    raise typer.Exit(1)
+                return
+            reports = ingest_corpus_wf(corpus_id, sources, profile)
+    for source, r in zip(sources, reports, strict=True):
+        typer.echo(
+            f"{source}: {r.sections} sections, {r.refs} refs, {r.chunks} chunks, "
+            f"{r.embed_usage.prompt_tokens} embedding tokens"
+            + (" (skipped: unchanged)" if r.skipped else "")
+        )
 
 
 @app.command()
@@ -115,9 +124,10 @@ def ask(
     as_json: Annotated[bool, typer.Option("--json", help="Print the result as JSON.")] = False,
 ) -> None:
     """Answer a question from a corpus, with verified citations."""
-    request = AskRequest(question=question, corpus_id=corpus_id, strategy=strategy, top_k=top_k)
-    with clean_errors(), dbos_session(get_settings()):
-        result = ask_wf(request)
+    with clean_errors():
+        request = AskRequest(question=question, corpus_id=corpus_id, strategy=strategy, top_k=top_k)
+        with dbos_session(get_settings()):
+            result = ask_wf(request)
     if as_json:
         typer.echo(TypeAdapter(AskResult).dump_json(result).decode())
         return
