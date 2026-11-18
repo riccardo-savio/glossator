@@ -84,7 +84,8 @@ uv run kiwi runs recover                      # finish runs left pending by a cr
 left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `kiwi runs recover`
 (the same as `kiwi ingest --recover-only`): the run resumes from its last completed step,
 and model calls and tool calls already checkpointed are not repeated. Runs left pending by a
-different kiwi version (changed workflow or agent code) are not recovered automatically.
+different kiwi version (changed workflow or agent code, or another DBOS release) are not
+recovered automatically.
 
 ## MCP server
 
@@ -104,9 +105,9 @@ Tools:
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
-While `kiwi mcp` is running, use only `kiwi runs list|show` from other terminals: any other
-kiwi command (ask, ingest, runs recover) launches DBOS and takes over in-flight runs,
-repeating model calls.
+While `kiwi mcp` is running, do not run `kiwi ask`, `kiwi ingest` or `kiwi runs recover`
+from other terminals: they launch DBOS and take over in-flight runs, repeating model
+calls. `kiwi runs list|show`, `db init` and `corpus create` are safe.
 
 ## HTTP API
 
@@ -130,9 +131,9 @@ The event stream emits one `step` event per completed step, then a `done` event 
 run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus
 or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
 
-While `kiwi serve` is running, use only `kiwi runs list|show` from other terminals: any other
-kiwi command (ask, ingest, runs recover) launches DBOS and takes over in-flight runs,
-repeating model calls.
+While `kiwi serve` is running, do not run `kiwi ask`, `kiwi ingest` or `kiwi runs recover`
+from other terminals: they launch DBOS and take over in-flight runs, repeating model
+calls. `kiwi runs list|show`, `db init` and `corpus create` are safe.
 
 ## Configuration
 

@@ -93,6 +93,11 @@ def test_cli_unknown_corpus_is_clean_error(cli_env):
     assert json.loads(run(["runs", "list", "--json"], cli_env).stdout) == []  # no run created
 
 
+def test_cli_ask_before_db_init_is_clean_error(cli_env):
+    r = run(["ask", "gdpr", "x"], cli_env, check=False)
+    assert r.returncode == 2 and "kiwi db init" in r.stderr and "Traceback" not in r.stderr
+
+
 def test_cli_unreachable_database_is_clean_error(cli_env):
     env = {**cli_env, "DATABASE_URL": "postgresql://kiwi:kiwi@127.0.0.1:1/kiwi"}
     r = run(["db", "init"], env, check=False)

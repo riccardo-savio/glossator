@@ -60,6 +60,9 @@ def clean_errors() -> Iterator[None]:
         )
         typer.echo(f"error: invalid configuration or input: {details}", err=True)
         raise typer.Exit(2) from None
+    except psycopg.errors.UndefinedTable:
+        typer.echo("error: the database schema is missing: run `kiwi db init` first", err=True)
+        raise typer.Exit(2) from None
     except psycopg.OperationalError as exc:
         typer.echo(f"error: database unavailable: {str(exc).strip()}", err=True)
         raise typer.Exit(1) from None

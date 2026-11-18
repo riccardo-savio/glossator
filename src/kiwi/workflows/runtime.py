@@ -10,6 +10,7 @@ once DBOS is launched; ``ingest_queue()`` looks the queue up when a workflow nee
 
 import hashlib
 import importlib
+import importlib.metadata
 import inspect
 import logging
 from collections.abc import Iterator
@@ -32,6 +33,8 @@ VERSIONED_MODULES = (
     "kiwi.agent.prompt",
     "kiwi.agent.tools",
     "kiwi.answer",
+    "kiwi.domain",
+    "kiwi.inference.base",
     "kiwi.workflows.agentic",
     "kiwi.workflows.ask",
     "kiwi.workflows.ingest",
@@ -51,11 +54,21 @@ def hash_sources(sources: dict[str, str]) -> str:
     return digest.hexdigest()[:32]
 
 
+def version_inputs() -> dict[str, str]:
+    """What the application version covers: replay-relevant sources, DBOS release, app name.
+
+    DBOS's own version hash includes its release and the app name; a custom version must
+    too, or a DBOS upgrade would recover runs checkpointed by the previous release.
+    """
+    inputs = {name: inspect.getsource(importlib.import_module(name)) for name in VERSIONED_MODULES}
+    inputs["dbos"] = importlib.metadata.version("dbos")
+    inputs["app"] = APP_NAME
+    return inputs
+
+
 def application_version() -> str:
     """DBOS application version: pending runs are only recovered by identical workflow code."""
-    return hash_sources(
-        {name: inspect.getsource(importlib.import_module(name)) for name in VERSIONED_MODULES}
-    )
+    return hash_sources(version_inputs())
 
 
 class _HideExpectedErrors(logging.Filter):
@@ -114,11 +127,21 @@ def shutdown_dbos() -> None:
     _settings = None
 
 
+def ensure_dbos(settings: Settings) -> bool:
+    """Launch DBOS unless it already runs; return True if this call launched it.
+
+    Must run outside an event loop (``DBOS.register_queue`` refuses to run inside one):
+    async callers run it in a worker thread.
+    """
+    owner = _settings is None
+    init_dbos(settings)
+    return owner
+
+
 @contextmanager
 def dbos_session(settings: Settings) -> Iterator[None]:
     """Run a block with DBOS launched; shut it down afterwards only if this block launched it."""
-    owner = _settings is None
-    init_dbos(settings)
+    owner = ensure_dbos(settings)
     try:
         yield
     finally:

@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
+import anyio
 from dbos import DBOS
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -15,7 +16,7 @@ from kiwi.runs import RunDetail, RunSummary, follow_run, get_run, list_runs
 from kiwi.store.repository import get_corpus
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import ask_wf
-from kiwi.workflows.runtime import dbos_session, open_connection
+from kiwi.workflows.runtime import ensure_dbos, open_connection, shutdown_dbos
 
 
 class AskAccepted(BaseModel):
@@ -35,8 +36,14 @@ def _events(run_id: str, poll_s: float) -> Iterator[str]:
 def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        with dbos_session(settings):
+        # DBOS cannot be launched inside the running event loop: use a worker thread.
+        # A no-op when `kiwi serve` (or a test) launched DBOS already.
+        owner = await anyio.to_thread.run_sync(ensure_dbos, settings)
+        try:
             yield
+        finally:
+            if owner:
+                await anyio.to_thread.run_sync(shutdown_dbos)
 
     app = FastAPI(title="kiwi", lifespan=lifespan)
 

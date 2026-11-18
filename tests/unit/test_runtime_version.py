@@ -1,4 +1,6 @@
-from kiwi.workflows.runtime import application_version, hash_sources
+import importlib.metadata
+
+from kiwi.workflows.runtime import application_version, hash_sources, version_inputs
 
 
 def test_hash_is_deterministic_and_order_independent():
@@ -15,3 +17,10 @@ def test_hash_changes_when_a_source_changes():
 
 def test_application_version_is_stable():
     assert application_version() == application_version()
+
+
+def test_version_covers_dbos_release_and_replay_modules():
+    inputs = version_inputs()
+    assert inputs["dbos"] == importlib.metadata.version("dbos")
+    assert inputs["app"] == "kiwi"
+    assert {"kiwi.workflows.agentic", "kiwi.inference.base", "kiwi.domain"} <= inputs.keys()

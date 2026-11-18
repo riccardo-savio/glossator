@@ -21,7 +21,21 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def test_serve_starts_and_answers_an_agentic_ask(make_database):
+# `create_app` served by a plain uvicorn, without `kiwi serve` launching DBOS first: the
+# app's own lifespan must start DBOS.
+STANDALONE_APP = (
+    "import sys, uvicorn; from kiwi.config import get_settings; "
+    "from kiwi.http_api import create_app; "
+    "uvicorn.run(create_app(get_settings()), host='127.0.0.1', port=int(sys.argv[1]))"
+)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["kiwi", "serve", "--port"], ["python", "-c", STANDALONE_APP]],
+    ids=["kiwi-serve", "standalone-create-app"],
+)
+def test_serve_starts_and_answers_an_agentic_ask(make_database, command):
     env = {**os.environ, **fake_env(make_database()), "PYTHONPATH": str(REPO_ROOT)}
     run(["db", "init"], env)
     run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], env)
@@ -31,8 +45,7 @@ def test_serve_starts_and_answers_an_agentic_ask(make_database):
     base = f"http://127.0.0.1:{port}"
     with tempfile.TemporaryDirectory() as empty_cwd:
         server = subprocess.Popen(
-            ["uv", "run", "--project", str(REPO_ROOT), "--no-sync", "kiwi", "serve"]
-            + ["--port", str(port)],
+            ["uv", "run", "--project", str(REPO_ROOT), "--no-sync", *command, str(port)],
             cwd=empty_cwd,
             env=env,
             stdout=subprocess.PIPE,
