@@ -6,6 +6,7 @@ A subprocess keeps the CLI's DBOS singleton apart from the session ``dbos_runtim
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -27,14 +28,17 @@ def cli_env(make_database):
 
 
 def run(args, env, check=True):
-    r = subprocess.run(
-        ["uv", "run", "--no-sync", "kiwi", *args],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
+    # Run from an empty directory: Settings reads `.env` from the cwd, and a developer's
+    # real `.env` in the repo root must not leak into these tests.
+    with tempfile.TemporaryDirectory() as empty_cwd:
+        r = subprocess.run(
+            ["uv", "run", "--project", str(REPO_ROOT), "--no-sync", "kiwi", *args],
+            cwd=empty_cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
     if check:
         assert r.returncode == 0, r.stdout + r.stderr
     return r
