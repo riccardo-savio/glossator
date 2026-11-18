@@ -1,0 +1,191 @@
+"""Persistence for corpora, documents, sections, references and chunks."""
+
+import hashlib
+from uuid import UUID
+
+import psycopg
+
+from kiwi.domain import Chunk, Corpus, Language, Section, SectionRef
+from kiwi.errors import NotFoundError
+
+CHUNK_COLS = "id, section_id, document_id, corpus_id, profile, ordinal, heading, text, context"
+
+
+def vector_literal(vector: list[float]) -> str:
+    """pgvector text form of a vector, to be bound as a parameter and cast with ``::vector``."""
+    return "[" + ",".join(repr(float(x)) for x in vector) + "]"
+
+
+def row_to_chunk(row: tuple) -> Chunk:
+    """Build a Chunk from a row selected in ``CHUNK_COLS`` order."""
+    return Chunk(
+        id=row[0],
+        section_id=row[1],
+        document_id=row[2],
+        corpus_id=row[3],
+        profile=row[4],
+        ordinal=row[5],
+        heading=row[6] or "",
+        text=row[7],
+        context=row[8],
+    )
+
+
+def upsert_corpus(conn: psycopg.Connection, corpus: Corpus) -> None:
+    conn.execute(
+        "INSERT INTO corpora (id, name, language) VALUES (%s, %s, %s) "
+        "ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, language = EXCLUDED.language",
+        (corpus.id, corpus.name, corpus.language),
+    )
+
+
+def get_corpus(conn: psycopg.Connection, corpus_id: str) -> Corpus:
+    row = conn.execute(
+        "SELECT id, name, language FROM corpora WHERE id = %s", (corpus_id,)
+    ).fetchone()
+    if row is None:
+        raise NotFoundError(f"corpus not found: {corpus_id}")
+    return Corpus(id=row[0], name=row[1], language=row[2])
+
+
+def save_document(
+    conn: psycopg.Connection, doc_id: UUID, corpus_id: str, source: str, title: str, raw: str
+) -> bool:
+    """Insert or update a document; return False (no write) if the content is unchanged."""
+    content_hash = hashlib.sha256(raw.encode()).hexdigest()
+    row = conn.execute("SELECT content_hash FROM documents WHERE id = %s", (doc_id,)).fetchone()
+    if row is not None and row[0] == content_hash:
+        return False
+    conn.execute(
+        "INSERT INTO documents (id, corpus_id, source, title, content_hash, raw) "
+        "VALUES (%s, %s, %s, %s, %s, %s) "
+        "ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, "
+        "content_hash = EXCLUDED.content_hash, raw = EXCLUDED.raw",
+        (doc_id, corpus_id, source, title, content_hash, raw),
+    )
+    return True
+
+
+def load_raw(conn: psycopg.Connection, doc_id: UUID) -> str:
+    row = conn.execute("SELECT raw FROM documents WHERE id = %s", (doc_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"document not found: {doc_id}")
+    return row[0]
+
+
+def replace_sections(
+    conn: psycopg.Connection, doc_id: UUID, sections: list[Section], refs: list[SectionRef]
+) -> None:
+    """Atomically replace a document's sections and refs (cascades to its chunks)."""
+    with conn.transaction():
+        conn.execute("DELETE FROM sections WHERE document_id = %s", (doc_id,))
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO sections (id, document_id, parent_id, key, kind, label, heading,"
+                " text, ordinal, position) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        s.id,
+                        doc_id,
+                        s.parent_id,
+                        s.key,
+                        s.kind,
+                        s.label,
+                        s.heading,
+                        s.text,
+                        s.ordinal,
+                        pos,
+                    )
+                    for pos, s in enumerate(sections)
+                ],
+            )
+            cur.executemany(
+                "INSERT INTO section_refs (src_section_id, raw, target_key, external)"
+                " VALUES (%s, %s, %s, %s)",
+                [(r.src_section_id, r.raw, r.target_key, r.external) for r in refs],
+            )
+        conn.execute(
+            "UPDATE section_refs r SET dst_section_id = d.id "
+            "FROM sections s, sections d "
+            "WHERE r.src_section_id = s.id AND s.document_id = %s "
+            "AND d.document_id = s.document_id AND d.key = r.target_key AND NOT r.external",
+            (doc_id,),
+        )
+
+
+def load_sections(conn: psycopg.Connection, doc_id: UUID) -> list[Section]:
+    rows = conn.execute(
+        "SELECT id, document_id, parent_id, key, kind, label, heading, text, ordinal "
+        "FROM sections WHERE document_id = %s ORDER BY position",
+        (doc_id,),
+    ).fetchall()
+    return [
+        Section(
+            id=r[0],
+            document_id=r[1],
+            parent_id=r[2],
+            key=r[3],
+            kind=r[4],
+            label=r[5] or "",
+            heading=r[6] or "",
+            text=r[7],
+            ordinal=r[8],
+        )
+        for r in rows
+    ]
+
+
+def replace_chunks(
+    conn: psycopg.Connection,
+    doc_id: UUID,
+    profile: str,
+    chunks: list[Chunk],
+    language: Language,
+) -> None:
+    """Atomically replace a document's chunks for a profile; embeddings start as NULL."""
+    column = "text_it" if language == "it" else "text_en"
+    with conn.transaction():
+        conn.execute(
+            "DELETE FROM chunks WHERE document_id = %s AND profile = %s", (doc_id, profile)
+        )
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO chunks (id, section_id, document_id, corpus_id, profile, ordinal,"
+                f" heading, text, context, {column})"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        c.id,
+                        c.section_id,
+                        c.document_id,
+                        c.corpus_id,
+                        c.profile,
+                        c.ordinal,
+                        c.heading,
+                        c.text,
+                        c.context,
+                        c.heading + "\n" + c.text,
+                    )
+                    for c in chunks
+                ],
+            )
+
+
+def chunks_missing_embedding(
+    conn: psycopg.Connection, doc_id: UUID, profile: str, limit: int
+) -> list[Chunk]:
+    rows = conn.execute(
+        f"SELECT {CHUNK_COLS} FROM chunks "
+        "WHERE document_id = %s AND profile = %s AND embedding IS NULL "
+        "ORDER BY section_id, ordinal LIMIT %s",
+        (doc_id, profile, limit),
+    ).fetchall()
+    return [row_to_chunk(r) for r in rows]
+
+
+def set_embeddings(conn: psycopg.Connection, items: list[tuple[UUID, list[float]]]) -> None:
+    with conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            "UPDATE chunks SET embedding = %s::vector WHERE id = %s",
+            [(vector_literal(vec), cid) for cid, vec in items],
+        )

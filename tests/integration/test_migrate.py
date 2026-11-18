@@ -1,7 +1,7 @@
 import psycopg
 import pytest
 
-from kiwi.db.migrate import check_embed_dim, migrate
+from kiwi.db.migrate import MIGRATIONS_DIR, check_embed_dim, migrate
 from kiwi.errors import ConfigError
 
 
@@ -10,7 +10,8 @@ def test_migrate_is_idempotent(pg_url):
     with psycopg.connect(pg_url) as c:
         migrate(c, embed_dim=8)
         migrate(c, embed_dim=8)
-        assert c.execute("select count(*) from schema_migrations").fetchone()[0] == 1
+        applied = len(list(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql")))
+        assert c.execute("select count(*) from schema_migrations").fetchone()[0] == applied
 
 
 @pytest.mark.integration
@@ -32,8 +33,8 @@ def test_bm25_per_language_stemming(conn):
         "values (gen_random_uuid(), 'c', 's', 't', 'h', 'r') returning id"
     ).fetchone()[0]
     sec = conn.execute(
-        "insert into sections (id, document_id, key, kind, label, heading, text, ordinal) "
-        "values (gen_random_uuid(), %s, 'k', 'k', 'l', 'h', 't', 0) returning id",
+        "insert into sections (id, document_id, key, kind, label, heading, text, ordinal,"
+        " position) values (gen_random_uuid(), %s, 'k', 'k', 'l', 'h', 't', 0, 0) returning id",
         (doc,),
     ).fetchone()[0]
     conn.execute(
