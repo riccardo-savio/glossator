@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import threading
 
 from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
 
@@ -49,6 +50,14 @@ def _usage_of(response: dict) -> Usage:
     return Usage(u["prompt_tokens"], u["completion_tokens"], 1)
 
 
+def calls(*pairs):
+    """A scripted ``complete_tools`` response that calls each ``(name, arguments)`` pair."""
+    return {
+        "content": None,
+        "tool_calls": [{"name": n, "arguments": a} for n, a in pairs],
+    }
+
+
 def _call_json(arguments: dict | str) -> str:
     return arguments if isinstance(arguments, str) else json.dumps(arguments)
 
@@ -66,8 +75,12 @@ class ScriptedChat:
         self.received: list[list[dict]] = []
         self.received_tools: list[list[ToolSpec]] = []
         self.calls = 0
+        # When set, every model call waits for it (timeout 10 s) before answering.
+        self.gate: threading.Event | None = None
 
     def _next(self, messages: list[dict]) -> dict:
+        if self.gate is not None and not self.gate.wait(timeout=10):
+            raise AssertionError("ScriptedChat gate was never released")
         # Shallow copy: an agent loop appends to the same list after each call.
         self.received.append(list(messages))
         if self.calls >= len(self.responses):

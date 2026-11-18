@@ -1,4 +1,5 @@
 import pytest
+from tests.fakes import calls
 
 from kiwi.answer import NO_CONTEXT_ANSWER
 from kiwi.domain import chunk_id, section_id
@@ -7,13 +8,6 @@ from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
-
-
-def calls(*pairs):
-    return {
-        "content": None,
-        "tool_calls": [{"name": n, "arguments": a} for n, a in pairs],
-    }
 
 
 @pytest.fixture
