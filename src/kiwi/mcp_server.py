@@ -1,0 +1,96 @@
+"""MCP server exposing ask, search and list_corpora over stdio."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Annotated, Any, Literal
+
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from pydantic import Field, TypeAdapter, ValidationError
+
+from kiwi.config import Settings
+from kiwi.errors import KiwiError
+from kiwi.inference.factory import get_embedder
+from kiwi.retrieval import search_chunks
+from kiwi.store.repository import get_corpus
+from kiwi.store.repository import list_corpora as load_corpora
+from kiwi.strategies.base import AskRequest
+from kiwi.workflows.ask import AskResult, ask_wf
+from kiwi.workflows.runtime import open_connection
+
+SEARCH_PROFILE = "plain"
+
+
+@contextmanager
+def _tool_errors() -> Iterator[None]:
+    """Report expected failures to the client as readable tool errors; the server stays up."""
+    try:
+        yield
+    except (KiwiError, ValidationError) as exc:
+        raise ToolError(str(exc)) from exc
+
+
+def build_mcp(settings: Settings) -> FastMCP:
+    mcp = FastMCP("kiwi")
+
+    @mcp.tool
+    def list_corpora() -> list[dict[str, Any]]:
+        """List the available corpora. Use the returned ids as corpus_id in the other tools."""
+        with _tool_errors(), open_connection() as conn:
+            return [
+                {"id": c.id, "name": c.name, "language": c.language} for c in load_corpora(conn)
+            ]
+
+    @mcp.tool
+    def search(
+        corpus_id: str,
+        query: str,
+        mode: Literal["hybrid", "dense", "keyword"] = "hybrid",
+        k: Annotated[int, Field(ge=1, le=50)] = 8,
+    ) -> list[dict[str, Any]]:
+        """Search a corpus and return the best matching chunks, without generating an answer.
+
+        Use list_corpora to get valid corpus ids. Modes: hybrid (dense + keyword, default),
+        dense (semantic only), keyword (BM25 only, good for exact terms and article numbers).
+        """
+        with _tool_errors():
+            if not query.strip():
+                raise ToolError("query must not be empty")
+            with open_connection() as conn:
+                corpus = get_corpus(conn, corpus_id)
+                hits, _usage = search_chunks(
+                    conn, corpus, SEARCH_PROFILE, query, mode, k, get_embedder(settings)
+                )
+            return [
+                {
+                    "chunk_id": str(h.chunk.id),
+                    "section_id": str(h.chunk.section_id),
+                    "heading": h.chunk.heading,
+                    "text": h.chunk.text,
+                    "score": h.score,
+                }
+                for h in hits
+            ]
+
+    @mcp.tool
+    def ask(
+        corpus_id: str,
+        question: str,
+        strategy: Literal["hybrid", "dense", "agentic"] = "hybrid",
+        max_steps: Annotated[int, Field(ge=1, le=30)] = 8,
+    ) -> dict[str, Any]:
+        """Answer a question from a corpus, with citations verified against the sources.
+
+        Use list_corpora to get valid corpus ids. Strategy hybrid (default) or dense is a
+        single retrieve-then-answer pass; choose agentic for questions that need several
+        articles or cross-references, where the model searches and reads iteratively
+        (max_steps caps its turns).
+        """
+        with _tool_errors():
+            request = AskRequest(
+                question=question, corpus_id=corpus_id, strategy=strategy, max_steps=max_steps
+            )
+            result = ask_wf(request)
+            return TypeAdapter(AskResult).dump_python(result, mode="json")
+
+    return mcp

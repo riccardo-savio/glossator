@@ -16,12 +16,18 @@ from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
 from kiwi.domain import Corpus
 from kiwi.errors import KiwiError, NotFoundError
+from kiwi.mcp_server import build_mcp
 from kiwi.runs import RunStep, follow_run, get_run, list_runs, open_client
 from kiwi.store.repository import upsert_corpus
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import AskResult, ask_wf
 from kiwi.workflows.ingest import ingest_corpus_wf
-from kiwi.workflows.runtime import dbos_session, wait_for_pending_workflows
+from kiwi.workflows.runtime import (
+    dbos_session,
+    init_dbos,
+    shutdown_dbos,
+    wait_for_pending_workflows,
+)
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 db_app = typer.Typer(no_args_is_help=True, help="Database schema commands.")
@@ -241,6 +247,18 @@ def runs_recover() -> None:
     with clean_errors():
         with dbos_session(get_settings()):
             _recover()
+
+
+@app.command()
+def mcp() -> None:
+    """Serve ask, search and list_corpora as an MCP server over stdio."""
+    with clean_errors():
+        settings = get_settings()
+        init_dbos(settings)
+        try:
+            build_mcp(settings).run(transport="stdio", show_banner=False)
+        finally:
+            shutdown_dbos()
 
 
 def format_result(result: AskResult) -> str:

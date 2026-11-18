@@ -85,6 +85,25 @@ left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `kiwi run
 (the same as `kiwi ingest --recover-only`): the run resumes from its last completed step,
 and model calls and tool calls already checkpointed are not repeated.
 
+## MCP server
+
+`kiwi mcp` serves kiwi to MCP clients over stdio. To use it from Claude Code:
+
+```bash
+claude mcp add kiwi -- uv --directory /path/to/kiwi run kiwi mcp
+```
+
+Tools:
+
+- `list_corpora` lists the corpora (`id`, `name`, `language`);
+- `search(corpus_id, query, mode, k)` returns the best chunks (`hybrid`, `dense` or `keyword`;
+  `k` 1 to 50) without generating an answer;
+- `ask(corpus_id, question, strategy, max_steps)` answers with verified citations; pick
+  `agentic` for questions that span several articles or cross-references.
+
+Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
+run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
+
 ## Configuration
 
 See `.env.example`; every variable is documented there.
@@ -100,7 +119,8 @@ See `.env.example`; every variable is documented there.
 
 ```
 src/kiwi/
-  cli.py          Typer CLI (db, corpus, ingest, ask, runs)
+  cli.py          Typer CLI (db, corpus, ingest, ask, runs, mcp)
+  mcp_server.py   MCP server (ask, search, list_corpora tools)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
   runs.py         run inspection from DBOS checkpoints
   workflows/      DBOS runtime, durable ingestion and ask workflows
