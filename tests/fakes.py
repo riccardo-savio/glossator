@@ -144,6 +144,30 @@ class CitingChat:
         )
 
 
+class CrashingChat(CitingChat):
+    """CitingChat that logs each ``complete_tools`` call and can kill the process.
+
+    Every call appends a line to the file in ``KIWI_TEST_CHAT_LOG``. Once the log holds two
+    lines and the flag file (``KIWI_TEST_CRASH_FLAG``) exists, the flag is deleted and the
+    process exits, so only the first process crashes: a restarted one runs normally.
+    """
+
+    def complete_tools(
+        self, messages: list[dict], tools: list[ToolSpec]
+    ) -> tuple[AssistantTurn, Usage]:
+        log = os.environ.get("KIWI_TEST_CHAT_LOG")
+        if log:
+            with open(log, "a") as f:
+                f.write("complete_tools\n")
+            with open(log) as f:
+                calls = len(f.read().splitlines())
+            flag = os.environ.get("KIWI_TEST_CRASH_FLAG")
+            if calls >= 2 and flag and os.path.exists(flag):
+                os.remove(flag)
+                os._exit(1)
+        return super().complete_tools(messages, tools)
+
+
 class CrashingEmbedder(HashEmbedder):
     """HashEmbedder that kills the process on ``embed`` while the crash flag file exists.
 
@@ -192,6 +216,10 @@ def fake_chat_factory(settings) -> CitingChat | ScriptedChat:
 
 def crashing_embedder_factory(settings) -> CrashingEmbedder:
     return CrashingEmbedder(settings.embed_dim)
+
+
+def crashing_chat_factory(settings) -> CrashingChat:
+    return CrashingChat()
 
 
 def unauthorized_embedder_factory(settings):

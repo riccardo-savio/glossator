@@ -7,7 +7,8 @@ completed step instead of redoing (and re-paying for) the work. Hybrid retrieval
 vectors + BM25, fused with RRF) and citations verified against the retrieved context come
 from the same database. The first corpora are EU legal acts (GDPR, AI Act).
 
-Status: work in progress. Plan 1 (foundations) is what you see here; see the Roadmap.
+Status: work in progress. Plans 1 (foundations) and 2 (agentic retrieval, run inspection) are what
+you see here; see the Roadmap.
 
 ## Quickstart
 
@@ -31,7 +32,9 @@ uv run kiwi ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --j
 `kiwi ask` prints the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
-Options: `--strategy hybrid|dense`, `--top-k N`.
+Options: `--strategy hybrid|dense|agentic`, `--top-k N`, `--max-steps N`, `--max-tokens N`.
+Every ask is a durable run: `kiwi ask` prints `run <run_id>` and one line per completed step
+on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 
 If EUR-Lex blocks the download, save the act's HTML from the EUR-Lex site and ingest it
 from disk: `kiwi ingest gdpr file:/path/to/act.html`.
@@ -43,6 +46,44 @@ language: BM25 uses the corpus language's stemmer.
 After any interruption (a crash or Ctrl-C), run `kiwi ingest --recover-only` before
 starting new ingests: it finishes the workflows left pending and exits non-zero if any of
 them failed.
+
+## Agentic retrieval
+
+`--strategy agentic` replaces the fixed retrieve-then-generate pipeline with a tool-calling
+loop: the model decides what to look at, and every model turn and tool call is a
+checkpointed step of the run. It has four tools:
+
+- `search` finds chunks by hybrid, dense or BM25 search;
+- `read_section` reads a whole section of an act;
+- `follow_reference` jumps to the sections a passage cross-references;
+- `answer` ends the run with a text and the chunk ids it cites. Citations are verified
+  against what the agent actually retrieved, like in the other strategies.
+
+`--max-steps` (default 8) caps the model turns and `--max-tokens` (default 100000) caps the
+tokens the run may spend. When either budget runs out the agent is made to answer with what
+it has, and the result says `note: budget exhausted, the answer may be incomplete`.
+
+```bash
+uv run kiwi ask aiact "Un sistema di identificazione biometrica remota è ad alto rischio? \
+Quali obblighi ha il fornitore?" --strategy agentic
+```
+
+A multi-hop question like this one is where the agent pays off: it searches for the
+classification, follows the reference to the annex, then searches for the provider's
+obligations. The agentic strategy needs a chat model with tool calling.
+
+## Inspecting runs
+
+```bash
+uv run kiwi runs list [--limit 20] [--json]   # recent runs: time, status, strategy, tokens, id
+uv run kiwi runs show <run_id> [--json]       # question, numbered steps, then the result
+uv run kiwi runs recover                      # finish runs left pending by a crash
+```
+
+`runs list` and `runs show` only read the DBOS tables; they never resume anything, so a run
+left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `kiwi runs recover`
+(the same as `kiwi ingest --recover-only`): the run resumes from its last completed step,
+and model calls and tool calls already checkpointed are not repeated.
 
 ## Configuration
 
@@ -59,9 +100,11 @@ See `.env.example`; every variable is documented there.
 
 ```
 src/kiwi/
-  cli.py          Typer CLI (db, corpus, ingest, ask)
+  cli.py          Typer CLI (db, corpus, ingest, ask, runs)
+  agent/          agent prompt and tools (search, read_section, follow_reference, answer)
+  runs.py         run inspection from DBOS checkpoints
   workflows/      DBOS runtime, durable ingestion and ask workflows
-  strategies/     retrieval strategies (dense, hybrid)
+  strategies/     retrieval strategies (dense, hybrid, agentic)
   store/          repository, dense/BM25 search, RRF fusion
   sources/        EUR-Lex and file sources
   parsing/        EUR-Lex HTML parsing, cross-reference extraction
@@ -81,7 +124,8 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 
 ## Roadmap
 
-- Plan 2: agentic retrieval strategy, runs inspection, MCP server, HTTP + SSE API.
+- Plan 2: agentic retrieval strategy and run inspection (done: this CLI); MCP server and
+  HTTP + SSE API (in progress).
 - Plan 3: contextual retrieval, reranker, evaluation harness, OpenTelemetry.
 
 ## License

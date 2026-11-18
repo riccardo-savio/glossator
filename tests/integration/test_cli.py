@@ -59,6 +59,33 @@ def test_cli_end_to_end(cli_env):
     print(human.stdout)
 
 
+def test_cli_agentic_ask_and_runs(cli_env):
+    run(["db", "init"], cli_env)
+    run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], cli_env)
+    run(["ingest", "gdpr", GDPR_FILE_SOURCE], cli_env)
+    r = run(["ask", "gdpr", "Quando il trattamento è lecito?", "--strategy", "agentic"], cli_env)
+    assert "search" in r.stderr and "run: " in r.stdout
+    assert r.stderr.startswith("run ")
+    runs = json.loads(run(["runs", "list", "--json"], cli_env).stdout)
+    assert runs[0]["strategy"] == "agentic" and runs[0]["status"] == "SUCCESS"
+    listing = run(["runs", "list"], cli_env).stdout
+    assert runs[0]["run_id"] in listing and "agentic" in listing
+    shown = run(["runs", "show", runs[0]["run_id"]], cli_env).stdout
+    assert "model → search(" in shown and "answer with" not in shown  # no generate_step
+
+
+def test_cli_runs_show_unknown_is_clean_error(cli_env):
+    run(["db", "init"], cli_env)
+    r = run(["runs", "show", "nope"], cli_env, check=False)
+    assert r.returncode == 2 and "nope" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_cli_runs_recover_with_nothing_pending(cli_env):
+    run(["db", "init"], cli_env)
+    r = run(["runs", "recover"], cli_env)
+    assert "0 completed" in r.stdout and "0 failed" in r.stdout
+
+
 def test_cli_unknown_corpus_is_clean_error(cli_env):
     run(["db", "init"], cli_env)
     r = run(["ask", "nope", "x"], cli_env, check=False)

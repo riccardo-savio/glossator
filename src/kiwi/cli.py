@@ -1,18 +1,22 @@
 """kiwi command line."""
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated, Literal
 
 import psycopg
 import typer
+from dbos import DBOS
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy.exc import ProgrammingError
 
 from kiwi.config import get_settings
 from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
 from kiwi.domain import Corpus
-from kiwi.errors import KiwiError
+from kiwi.errors import KiwiError, NotFoundError
+from kiwi.runs import RunStep, follow_run, get_run, list_runs, open_client
 from kiwi.store.repository import upsert_corpus
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import AskResult, ask_wf
@@ -23,7 +27,9 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 db_app = typer.Typer(no_args_is_help=True, help="Database schema commands.")
 corpus_app = typer.Typer(no_args_is_help=True, help="Corpus commands.")
 app.add_typer(db_app, name="db")
+runs_app = typer.Typer(no_args_is_help=True, help="Inspect and recover runs.")
 app.add_typer(corpus_app, name="corpus")
+app.add_typer(runs_app, name="runs")
 
 
 @app.callback()
@@ -99,10 +105,7 @@ def ingest(
     with clean_errors():
         with dbos_session(get_settings()):
             if recover_only:
-                completed, failed = wait_for_pending_workflows()
-                typer.echo(f"recovered workflows: {completed} completed, {failed} failed")
-                if failed:
-                    raise typer.Exit(1)
+                _recover()
                 return
             reports = ingest_corpus_wf(corpus_id, sources, profile)
     for source, r in zip(sources, reports, strict=True):
@@ -113,25 +116,131 @@ def ingest(
         )
 
 
+def _recover() -> None:
+    """Wait for the workflows launch re-enqueued; exit 1 if any failed. DBOS must be running."""
+    completed, failed = wait_for_pending_workflows()
+    typer.echo(f"recovered workflows: {completed} completed, {failed} failed")
+    if failed:
+        raise typer.Exit(1)
+
+
 @app.command()
 def ask(
     corpus_id: Annotated[str, typer.Argument(help="Corpus to query.")],
     question: Annotated[str, typer.Argument(help="The question.")],
     strategy: Annotated[
-        Literal["hybrid", "dense"], typer.Option(help="Retrieval strategy.")
+        Literal["hybrid", "dense", "agentic"], typer.Option(help="Retrieval strategy.")
     ] = "hybrid",
     top_k: Annotated[int, typer.Option(min=1, help="Chunks to retrieve.")] = 8,
+    max_steps: Annotated[
+        int, typer.Option(min=1, max=30, help="Agentic: maximum model turns.")
+    ] = 8,
+    max_tokens: Annotated[
+        int, typer.Option(min=1000, help="Agentic: token budget for the run.")
+    ] = 100_000,
     as_json: Annotated[bool, typer.Option("--json", help="Print the result as JSON.")] = False,
 ) -> None:
     """Answer a question from a corpus, with verified citations."""
     with clean_errors():
-        request = AskRequest(question=question, corpus_id=corpus_id, strategy=strategy, top_k=top_k)
+        request = AskRequest(
+            question=question,
+            corpus_id=corpus_id,
+            strategy=strategy,
+            top_k=top_k,
+            max_steps=max_steps,
+            max_tokens=max_tokens,
+        )
         with dbos_session(get_settings()):
-            result = ask_wf(request)
+            handle = DBOS.start_workflow(ask_wf, request)
+            typer.echo(f"run {handle.workflow_id}", err=True)
+            for step in follow_run(DBOS, handle.workflow_id):
+                typer.echo(_step_line(step), err=True)
+            result = handle.get_result()
     if as_json:
         typer.echo(TypeAdapter(AskResult).dump_json(result).decode())
         return
     typer.echo(format_result(result))
+
+
+def _step_line(step: RunStep) -> str:
+    ms = f" ({step.latency_ms:.0f} ms)" if step.latency_ms is not None else ""
+    return f"  [{step.index}] {step.summary}{ms}"
+
+
+@runs_app.command("list")
+def runs_list(
+    limit: Annotated[int, typer.Option(min=1, help="Number of runs to show.")] = 20,
+    as_json: Annotated[bool, typer.Option("--json", help="Print the runs as JSON.")] = False,
+) -> None:
+    """List recent ask runs, newest first."""
+    with clean_errors():
+        with open_client(get_settings()) as client:
+            try:
+                runs = list_runs(client, limit)
+            except ProgrammingError as exc:
+                if not isinstance(exc.orig, psycopg.errors.UndefinedTable):
+                    raise
+                runs = []  # no workflow has ever run on this database
+    if as_json:
+        typer.echo(json.dumps([r.model_dump(mode="json") for r in runs], ensure_ascii=False))
+        return
+    for r in runs:
+        tokens = f"{r.usage.prompt_tokens}/{r.usage.completion_tokens}" if r.usage else "-"
+        question = r.question if len(r.question) <= 60 else r.question[:59] + "…"
+        created = r.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+        typer.echo(
+            f"{created}  {r.status:<9}  {r.strategy:<8}  {r.corpus_id}  {tokens}  "
+            f"{r.run_id}  {question}"
+        )
+
+
+@runs_app.command("show")
+def runs_show(
+    run_id: Annotated[str, typer.Argument(help="Run id (printed by `kiwi ask`).")],
+    as_json: Annotated[bool, typer.Option("--json", help="Print the run as JSON.")] = False,
+) -> None:
+    """Show a run: request, steps and result. Does not resume it."""
+    with clean_errors():
+        with open_client(get_settings()) as client:
+            try:
+                run = get_run(client, run_id)
+            except ProgrammingError as exc:
+                if not isinstance(exc.orig, psycopg.errors.UndefinedTable):
+                    raise
+                raise NotFoundError(f"run {run_id!r} not found") from None
+    if as_json:
+        typer.echo(json.dumps(run.model_dump(mode="json"), ensure_ascii=False))
+        return
+    req = run.request
+    created = run.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+    typer.echo(f"question: {req.question}")
+    typer.echo(f"corpus: {req.corpus_id}  strategy: {req.strategy}  status: {run.status}")
+    typer.echo(f"created: {created}  run: {run.run_id}")
+    typer.echo("")
+    for step in run.steps:
+        extras = []
+        if step.usage:
+            extras.append(f"{step.usage.prompt_tokens}/{step.usage.completion_tokens} tokens")
+        if step.latency_ms is not None:
+            extras.append(f"{step.latency_ms:.0f} ms")
+        suffix = f" ({', '.join(extras)})" if extras else ""
+        mark = "" if step.ok else " [failed]"
+        typer.echo(f"  [{step.index}] {step.summary}{mark}{suffix}")
+    typer.echo("")
+    if run.result:
+        typer.echo(format_result(run.result))
+    elif run.error:
+        typer.echo(f"error: {run.error}")
+    else:
+        typer.echo(f"no result yet (status {run.status})")
+
+
+@runs_app.command("recover")
+def runs_recover() -> None:
+    """Finish runs and ingestions left pending by a crash (same as ingest --recover-only)."""
+    with clean_errors():
+        with dbos_session(get_settings()):
+            _recover()
 
 
 def format_result(result: AskResult) -> str:
@@ -144,9 +253,14 @@ def format_result(result: AskResult) -> str:
         lines.append("Dropped citations (not in the retrieved context):")
         lines += [f"  - {c}" for c in result.dropped_citations]
         lines.append("")
-    u, t = result.usage, result.timings_ms
+    if result.budget_exhausted:
+        lines.append("note: budget exhausted, the answer may be incomplete")
+        lines.append("")
+    u = result.usage
+    timings = "  ".join(f"{k}: {v:.0f} ms" for k, v in result.timings_ms.items())
+    lines.append(f"run: {result.run_id}  steps: {result.steps}")
     lines.append(
-        f"tokens: {u.prompt_tokens}/{u.completion_tokens}  calls: {u.calls}  "
-        f"retrieve: {t.get('retrieve', 0):.0f} ms  generate: {t.get('generate', 0):.0f} ms"
+        f"tokens: {u.prompt_tokens}/{u.completion_tokens}  calls: {u.calls}"
+        + (f"  {timings}" if timings else "")
     )
     return "\n".join(lines)
