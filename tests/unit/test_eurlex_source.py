@@ -72,3 +72,17 @@ def test_fetch_file_without_articles(tmp_path):
 
 def test_package_exports_nothing_unexpected():
     assert sources.__doc__
+
+
+def test_fetch_unexpected_structure_is_source_error(tmp_path):
+    page = tmp_path / "odd.html"
+    page.write_text('<html><body><div id="cpt_I"></div></body></html>', encoding="utf-8")
+    with pytest.raises(SourceError, match="expected EUR-Lex structure"):
+        fetch_source(f"file:{page}", "it")
+
+
+def test_fetch_file_not_utf8(tmp_path):
+    page = tmp_path / "latin.html"
+    page.write_bytes("<p>perché</p>".encode("latin-1"))
+    with pytest.raises(SourceError, match="UTF-8"):
+        fetch_source(f"file:{page}", "it")

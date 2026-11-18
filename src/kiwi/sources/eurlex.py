@@ -46,6 +46,8 @@ def _fetch_eurlex(celex: str, language: Language) -> str:
 def _read_file(path: str) -> str:
     try:
         return Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SourceError(f"{path} is not UTF-8 text: save the page as UTF-8 HTML") from exc
     except OSError as exc:
         raise SourceError(f"could not read {path}: {exc}") from exc
 
@@ -63,6 +65,12 @@ def fetch_source(source: str, language: Language) -> str:
         html = _read_file(value)
     else:
         raise SourceError(f"unknown source {source!r}; use 'eurlex:<CELEX>' or 'file:<path>'")
-    if not any(s.kind == "article" for s in parse_eurlex(html).sections):
+    try:
+        has_articles = any(s.kind == "article" for s in parse_eurlex(html).sections)
+    except (AttributeError, IndexError, KeyError) as exc:
+        raise SourceError(
+            f"{source!r} does not have the expected EUR-Lex structure ({exc!r}); {_MANUAL_HINT}"
+        ) from exc
+    if not has_articles:
         raise SourceError(f"{source!r} contains no articles; {_MANUAL_HINT}")
     return html
