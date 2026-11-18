@@ -3,7 +3,7 @@ import openai
 from pydantic import ValidationError
 
 from kiwi.errors import ConfigError, InferenceError, LLMOutputError
-from kiwi.inference.base import T, Usage
+from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
 
 _SNIPPET_CHARS = 200
 
@@ -70,6 +70,49 @@ class OpenAIChat:
             f"Model output is not valid {schema.__name__} JSON after retry: "
             f"{content[:_SNIPPET_CHARS]!r}"
         ) from error
+
+    def complete_tools(
+        self, messages: list[dict], tools: list[ToolSpec]
+    ) -> tuple[AssistantTurn, Usage]:
+        """One tool-calling turn. No retry: the agent validates what comes back."""
+        try:
+            response = self._client.chat.completions.create(
+                model=self._model,
+                messages=messages,
+                tools=[
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description,
+                            "parameters": t.parameters,
+                        },
+                    }
+                    for t in tools
+                ],
+                tool_choice="auto",
+            )
+        except openai.BadRequestError as exc:
+            message = str(getattr(exc, "message", "") or exc)
+            raise ConfigError(
+                f"Chat model {self._model!r} rejected the request: {message}; "
+                "the agentic strategy needs a chat model with tool calling"
+            ) from None
+        except openai.APIError as exc:
+            raise _endpoint_error("chat", exc) from None
+        u = response.usage
+        usage = Usage(
+            prompt_tokens=u.prompt_tokens if u else 0,
+            completion_tokens=u.completion_tokens if u else 0,
+            calls=1,
+        )
+        message = response.choices[0].message if response.choices else None
+        calls = [
+            ToolCall(id=c.id, name=c.function.name, arguments=c.function.arguments)
+            for c in (message.tool_calls or [] if message else [])
+            if c.type == "function"
+        ]
+        return AssistantTurn(content=message.content if message else None, tool_calls=calls), usage
 
 
 class OpenAIEmbedder:

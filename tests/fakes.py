@@ -6,7 +6,7 @@ import math
 import os
 import re
 
-from kiwi.inference.base import T, Usage
+from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
 
 _TOKEN = re.compile(r"\w+")
 _UUID_IN_BRACKETS = re.compile(
@@ -42,23 +42,62 @@ class HashEmbedder:
         return vectors, Usage(prompt_tokens=tokens, calls=1)
 
 
+def _usage_of(response: dict) -> Usage:
+    u = response.get("usage")
+    if u is None:
+        return Usage(prompt_tokens=1, completion_tokens=1, calls=1)
+    return Usage(u["prompt_tokens"], u["completion_tokens"], 1)
+
+
+def _call_json(arguments: dict | str) -> str:
+    return arguments if isinstance(arguments, str) else json.dumps(arguments)
+
+
 class ScriptedChat:
-    """Returns scripted responses in order and records the messages it receives."""
+    """Returns scripted responses in order and records what it receives.
+
+    ``complete_json`` responses are schema dicts (or JSON strings); ``complete_tools``
+    responses are ``{"content", "tool_calls": [{"name", "arguments", "id"?}], "usage"?}``.
+    Both consume the same ``responses`` list; either may carry an optional ``usage``.
+    """
 
     def __init__(self, responses: list[dict | str] | None = None):
         self.responses: list[dict | str] = list(responses or [])
         self.received: list[list[dict]] = []
+        self.received_tools: list[list[ToolSpec]] = []
         self.calls = 0
 
-    def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
-        self.received.append(messages)
+    def _next(self, messages: list[dict]) -> dict:
+        # Shallow copy: an agent loop appends to the same list after each call.
+        self.received.append(list(messages))
         if self.calls >= len(self.responses):
             raise AssertionError("ScriptedChat ran out of responses")
         response = self.responses[self.calls]
         self.calls += 1
-        if isinstance(response, str):
-            response = json.loads(response)
-        return schema.model_validate(response), Usage(prompt_tokens=1, completion_tokens=1, calls=1)
+        return json.loads(response) if isinstance(response, str) else dict(response)
+
+    def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
+        response = self._next(messages)
+        usage = _usage_of(response)
+        response.pop("usage", None)
+        return schema.model_validate(response), usage
+
+    def complete_tools(
+        self, messages: list[dict], tools: list[ToolSpec]
+    ) -> tuple[AssistantTurn, Usage]:
+        self.received_tools.append(list(tools))
+        n = self.calls
+        response = self._next(messages)
+        calls = [
+            ToolCall(
+                id=c.get("id") or f"call_{n}_{i}",
+                name=c["name"],
+                arguments=_call_json(c["arguments"]),
+            )
+            for i, c in enumerate(response.get("tool_calls", []))
+        ]
+        turn = AssistantTurn(content=response.get("content"), tool_calls=calls)
+        return turn, _usage_of(response)
 
 
 class CitingChat:
@@ -70,6 +109,26 @@ class CitingChat:
         citations = [match.group(1)] if match else []
         result = schema.model_validate({"answer": "fake answer", "citations": citations})
         return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
+
+    def complete_tools(
+        self, messages: list[dict], tools: list[ToolSpec]
+    ) -> tuple[AssistantTurn, Usage]:
+        """Search once with the question, then answer citing the first [uuid] of the result."""
+        tool_messages = [m for m in messages if m.get("role") == "tool"]
+        if not tool_messages:
+            first_user = next(
+                (str(m.get("content", "")) for m in messages if m["role"] == "user"), ""
+            )
+            question = first_user.partition("Question: ")[2].split("\n", 1)[0]
+            name, arguments = "search", {"query": question, "mode": "hybrid"}
+        else:
+            match = _UUID_IN_BRACKETS.search(str(tool_messages[-1].get("content", "")))
+            name = "answer"
+            arguments = {"text": "fake answer", "citations": [match.group(1)] if match else []}
+        call = ToolCall(id="call_citing", name=name, arguments=json.dumps(arguments))
+        return AssistantTurn(tool_calls=[call]), Usage(
+            prompt_tokens=1, completion_tokens=1, calls=1
+        )
 
 
 class CrashingEmbedder(HashEmbedder):

@@ -14,7 +14,7 @@ from kiwi.errors import (
     NotFoundError,
     SourceError,
 )
-from kiwi.inference.base import Usage
+from kiwi.inference.base import AssistantTurn, ToolCall, ToolSpec, Usage, tool_message
 from kiwi.inference.factory import _load, get_chat_model, get_embedder
 from kiwi.inference.openai_compat import OpenAIChat, OpenAIEmbedder
 
@@ -35,7 +35,10 @@ class Mock:
     def _handle(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         self.requests.append(body)
-        return httpx.Response(200, json=self._handler(body, len(self.requests)))
+        status, payload = 200, self._handler(body, len(self.requests))
+        if isinstance(payload, tuple):
+            status, payload = payload
+        return httpx.Response(status, json=payload)
 
 
 def embedding_handler(dim, shuffle=False):
@@ -290,3 +293,145 @@ def test_embedder_wrong_vector_count_raises_inference_error():
 def test_kiwi_errors_survive_pickle(cls):
     err = roundtrip(cls("something broke"))
     assert type(err) is cls and str(err) == "something broke"
+
+
+UUID_A = "11111111-1111-1111-1111-111111111111"
+SEARCH_SPEC = ToolSpec(
+    name="search",
+    description="Search the corpus",
+    parameters={"type": "object", "properties": {"query": {"type": "string"}}},
+)
+
+
+def tool_call_response(name, arguments):
+    return {
+        "id": "x",
+        "object": "chat.completion",
+        "created": 0,
+        "model": "m",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": name, "arguments": json.dumps(arguments)},
+                        }
+                    ],
+                },
+            }
+        ],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+    }
+
+
+def test_complete_tools_sends_tools_and_parses_calls():
+    mock = Mock(lambda body, n: tool_call_response("search", {"query": "consenso"}))
+    turn, usage = chat(mock).complete_tools(MSGS, [SEARCH_SPEC])
+    assert mock.requests[0]["tools"][0]["function"]["name"] == "search"
+    assert mock.requests[0]["tools"][0]["type"] == "function"
+    assert mock.requests[0]["tool_choice"] == "auto"
+    assert turn.tool_calls[0].name == "search" and turn.tool_calls[0].id == "c1"
+    assert json.loads(turn.tool_calls[0].arguments) == {"query": "consenso"}
+    assert usage == Usage(10, 5, 1)
+    pickle.loads(pickle.dumps(turn))
+
+
+def test_complete_tools_plain_content_turn():
+    mock = Mock(chat_handler("just text"))
+    turn, _ = chat(mock).complete_tools(MSGS, [SEARCH_SPEC])
+    assert turn.content == "just text" and turn.tool_calls == []
+
+
+def test_tools_rejected_by_endpoint_is_config_error():
+    mock = Mock(lambda body, n: (400, {"error": {"message": "tools not supported"}}))
+    with pytest.raises(ConfigError, match="tool calling") as ei:
+        chat(mock).complete_tools(MSGS, [SEARCH_SPEC])
+    assert "tools not supported" in str(ei.value) and "'m'" in str(ei.value)
+    assert str(roundtrip(ei.value)) == str(ei.value)
+
+
+def test_tools_other_api_error_is_inference_error():
+    c = OpenAIChat("http://x/v1", "", "m", http_client=client_with(status_handler(401)))
+    with pytest.raises(InferenceError, match="chat endpoint error: 401"):
+        c.complete_tools(MSGS, [SEARCH_SPEC])
+
+
+def test_assistant_turn_to_message():
+    call = ToolCall(id="c1", name="search", arguments='{"query":"x"}')
+    assert AssistantTurn(tool_calls=[call]).to_message() == {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [
+            {
+                "id": "c1",
+                "type": "function",
+                "function": {"name": "search", "arguments": '{"query":"x"}'},
+            }
+        ],
+    }
+    assert AssistantTurn(content="hi").to_message() == {"role": "assistant", "content": "hi"}
+
+
+def test_tool_message():
+    assert tool_message("c", "r") == {"role": "tool", "tool_call_id": "c", "content": "r"}
+
+
+def test_citing_chat_searches_then_answers():
+    chat_ = CitingChat()
+    first, _ = chat_.complete_tools(
+        [{"role": "system", "content": "s"}, {"role": "user", "content": "Question: consenso\nx"}],
+        [],
+    )
+    assert first.tool_calls[0].name == "search"
+    assert json.loads(first.tool_calls[0].arguments) == {"query": "consenso", "mode": "hybrid"}
+    msgs = [{"role": "user", "content": "Question: q"}, tool_message("c", f"[{UUID_A}] Art. 6")]
+    second, _ = chat_.complete_tools(msgs, [])
+    assert second.tool_calls[0].name == "answer"
+    assert json.loads(second.tool_calls[0].arguments) == {
+        "text": "fake answer",
+        "citations": [UUID_A],
+    }
+    third, _ = chat_.complete_tools([*msgs[:1], tool_message("c", "nothing")], [])
+    assert json.loads(third.tool_calls[0].arguments)["citations"] == []
+
+
+def test_scripted_chat_complete_tools():
+    chat_ = ScriptedChat(
+        [
+            {"content": None, "tool_calls": [{"name": "search", "arguments": {"query": "q"}}]},
+            {
+                "content": "t",
+                "tool_calls": [{"name": "answer", "arguments": "{}", "id": "z"}],
+                "usage": {"prompt_tokens": 7, "completion_tokens": 3},
+            },
+        ]
+    )
+    msgs = [{"role": "user", "content": "q"}]
+    t1, u1 = chat_.complete_tools(msgs, [SEARCH_SPEC])
+    msgs.append({"role": "assistant", "content": "later"})
+    assert t1.tool_calls[0].id == "call_0_0"
+    assert json.loads(t1.tool_calls[0].arguments) == {"query": "q"}
+    assert u1 == Usage(1, 1, 1)
+    t2, u2 = chat_.complete_tools(msgs, [])
+    assert t2.tool_calls[0].id == "z" and t2.tool_calls[0].arguments == "{}"
+    assert u2 == Usage(7, 3, 1)
+    assert chat_.received[0] == [{"role": "user", "content": "q"}]
+    assert chat_.received_tools == [[SEARCH_SPEC], []]
+    with pytest.raises(AssertionError):
+        chat_.complete_tools(msgs, [])
+
+
+def test_scripted_chat_complete_json_usage_and_copy():
+    chat_ = ScriptedChat(
+        [{"answer": "a", "citations": [], "usage": {"prompt_tokens": 4, "completion_tokens": 2}}]
+    )
+    msgs = list(MSGS)
+    _, usage = chat_.complete_json(msgs, Answer)
+    msgs.append({"role": "user", "content": "more"})
+    assert usage == Usage(4, 2, 1) and chat_.received == [MSGS]
