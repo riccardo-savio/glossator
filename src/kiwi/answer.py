@@ -1,8 +1,11 @@
 """Answer prompt, structured LLM output and citation verification."""
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel
 
 from kiwi.domain import Language, ScoredChunk
+from kiwi.inference.base import Usage
 
 NO_CONTEXT_ANSWER: dict[Language, str] = {
     "it": "Non ho trovato informazioni pertinenti nel corpus.",
@@ -31,9 +34,24 @@ class Citation(BaseModel):
     heading: str
 
 
-def build_messages(question: str, chunks: list[ScoredChunk]) -> list[dict]:
+@dataclass(frozen=True)
+class AskResult:
+    run_id: str
+    answer: str
+    citations: list[Citation]
+    dropped_citations: list[str]
+    retrieved: list[tuple[str, float]]
+    usage: Usage
+    timings_ms: dict[str, float]
+    steps: int = 0
+    budget_exhausted: bool = False
+
+
+def build_messages(question: str, chunks: list[ScoredChunk], note: str | None = None) -> list[dict]:
     context = "\n\n".join(f"[{sc.chunk.id}] {sc.chunk.heading}\n{sc.chunk.text}" for sc in chunks)
     user = f"Question: {question}\n\nContext:\n\n{context}"
+    if note:
+        user += f"\n\n{note}"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 

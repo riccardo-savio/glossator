@@ -6,48 +6,31 @@ so the workflow body stays deterministic and branches only on step outputs.
 """
 
 import time
-from dataclasses import dataclass
 
-import psycopg
 from dbos import DBOS
 
 from kiwi.answer import (
     NO_CONTEXT_ANSWER,
-    Citation,
+    AskResult,
     RawAnswer,
     build_messages,
     validate_citations,
 )
-from kiwi.db.connection import connect
 from kiwi.domain import Corpus, ScoredChunk
 from kiwi.inference.base import Usage
 from kiwi.inference.factory import get_chat_model, get_embedder
 from kiwi.store.repository import get_corpus
 from kiwi.strategies.base import AskRequest, get_strategy
-from kiwi.workflows.runtime import current_settings
+from kiwi.workflows.agentic import run_agentic
+from kiwi.workflows.runtime import current_settings, open_connection
 
-
-@dataclass(frozen=True)
-class AskResult:
-    run_id: str
-    answer: str
-    citations: list[Citation]
-    dropped_citations: list[str]
-    retrieved: list[tuple[str, float]]
-    usage: Usage
-    timings_ms: dict[str, float]
-
-
-def _connect() -> psycopg.Connection:
-    conn = connect(current_settings())
-    conn.autocommit = True
-    return conn
+__all__ = ["AskResult", "ask_wf"]
 
 
 @DBOS.step()
 def corpus_step(corpus_id: str) -> Corpus:
     """Load the corpus; ``NotFoundError`` if it does not exist (steps are not retried)."""
-    with _connect() as conn:
+    with open_connection() as conn:
         return get_corpus(conn, corpus_id)
 
 
@@ -56,7 +39,7 @@ def retrieve_step(req: AskRequest) -> tuple[list[ScoredChunk], Usage, float]:
     """Run the request's strategy; return (chunks in rank order, usage, latency in ms)."""
     settings = current_settings()
     start = time.perf_counter()
-    with _connect() as conn:
+    with open_connection() as conn:
         corpus = get_corpus(conn, req.corpus_id)
         chunks, usage = get_strategy(req.strategy).retrieve(
             conn, req, corpus, get_embedder(settings)
@@ -77,6 +60,8 @@ def generate_step(question: str, chunks: list[ScoredChunk]) -> tuple[RawAnswer, 
 def ask_wf(req: AskRequest) -> AskResult:
     run_id = DBOS.workflow_id or ""
     corpus = corpus_step(req.corpus_id)
+    if req.strategy == "agentic":
+        return run_agentic(req, corpus, run_id)
     chunks, usage, retrieve_ms = retrieve_step(req)
     retrieved = [(str(sc.chunk.id), sc.score) for sc in chunks]
     if not chunks:

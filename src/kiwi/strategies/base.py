@@ -13,9 +13,11 @@ from kiwi.inference.base import Embedder, Usage
 class AskRequest(BaseModel):
     question: str
     corpus_id: str
-    strategy: Literal["dense", "hybrid"] = "hybrid"
+    strategy: Literal["dense", "hybrid", "agentic"] = "hybrid"
     profile: str = "plain"
     top_k: int = Field(default=8, ge=1)
+    max_steps: int = Field(default=8, ge=1, le=30)
+    max_tokens: int = Field(default=100_000, ge=1_000)
 
     @field_validator("question")
     @classmethod

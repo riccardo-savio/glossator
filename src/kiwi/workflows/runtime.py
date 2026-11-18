@@ -12,6 +12,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+import psycopg
 from dbos import DBOS, Queue
 
 from kiwi.config import Settings
@@ -98,6 +99,13 @@ def current_settings() -> Settings:
     if _settings is None:
         raise ConfigError("DBOS runtime not initialized: call init_dbos first")
     return _settings
+
+
+def open_connection() -> psycopg.Connection:
+    """Autocommit connection on the runtime's database (for use inside workflow steps)."""
+    conn = connect(current_settings())
+    conn.autocommit = True
+    return conn
 
 
 def ingest_queue() -> Queue:
