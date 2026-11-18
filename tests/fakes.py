@@ -105,8 +105,17 @@ def fake_embedder_factory(settings) -> HashEmbedder:
     return HashEmbedder(settings.embed_dim)
 
 
-def fake_chat_factory(settings) -> CitingChat:
-    return CitingChat()
+# Chat model a test installs for its duration (see the ``scripted_chat`` fixture).
+_chat_override: ScriptedChat | None = None
+
+
+def set_chat_override(chat: ScriptedChat | None) -> None:
+    global _chat_override
+    _chat_override = chat
+
+
+def fake_chat_factory(settings) -> CitingChat | ScriptedChat:
+    return _chat_override if _chat_override is not None else CitingChat()
 
 
 def crashing_embedder_factory(settings) -> CrashingEmbedder:

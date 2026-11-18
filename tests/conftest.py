@@ -143,3 +143,22 @@ def two_corpora_indexed(conn, gdpr_sections):
     """Corpora 'gdpr' and 'other' both indexed with identical content."""
     _index_corpus(conn, "gdpr", gdpr_sections, "file:gdpr")
     _index_corpus(conn, "other", gdpr_sections, "file:other")
+
+
+@pytest.fixture
+def scripted_chat():
+    """A ``ScriptedChat`` served by ``fake_chat_factory`` for the duration of one test."""
+    from tests.fakes import ScriptedChat, set_chat_override
+
+    chat = ScriptedChat()
+    set_chat_override(chat)
+    yield chat
+    set_chat_override(None)
+
+
+@pytest.fixture
+def empty_corpus_it(conn):
+    from kiwi.domain import Corpus
+    from kiwi.store.repository import upsert_corpus
+
+    upsert_corpus(conn, Corpus(id="vuoto", name="Vuoto", language="it"))

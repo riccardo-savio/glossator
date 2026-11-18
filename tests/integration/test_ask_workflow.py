@@ -1,0 +1,51 @@
+import pytest
+from tests.fakes import HashEmbedder
+
+from kiwi.answer import NO_CONTEXT_ANSWER
+from kiwi.domain import Corpus
+from kiwi.errors import NotFoundError
+from kiwi.strategies.base import AskRequest, get_strategy
+from kiwi.workflows.ask import ask_wf
+
+pytestmark = pytest.mark.integration
+
+QUESTION = "Quando il trattamento è lecito?"
+
+
+def _retrieved_ids(conn) -> list[str]:
+    chunks, _ = get_strategy("hybrid").retrieve(
+        conn,
+        AskRequest(question=QUESTION, corpus_id="gdpr"),
+        Corpus(id="gdpr", name="gdpr", language="it"),
+        HashEmbedder(8),
+    )
+    return [str(sc.chunk.id) for sc in chunks]
+
+
+def test_ask_returns_verified_citations(dbos_runtime, conn, indexed_gdpr, scripted_chat):
+    cited = _retrieved_ids(conn)[0]
+    scripted_chat.responses = [
+        {"answer": "Serve una base giuridica.", "citations": [cited, "invented"]}
+    ]
+    r = ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr"))
+    assert cited in [chunk_id for chunk_id, _ in r.retrieved]
+    assert [c.chunk_id for c in r.citations] == [cited]
+    assert r.dropped_citations == ["invented"]
+    assert r.answer == "Serve una base giuridica."
+    assert set(r.timings_ms) == {"retrieve", "generate"} and r.usage.calls == 2
+    assert r.run_id
+    # the prompt carries every retrieved block
+    user = scripted_chat.received[0][1]["content"]
+    assert all(f"[{chunk_id}]" in user for chunk_id, _ in r.retrieved)
+
+
+def test_ask_on_empty_corpus_skips_llm(dbos_runtime, empty_corpus_it, scripted_chat):
+    r = ask_wf(AskRequest(question="qualsiasi", corpus_id="vuoto"))
+    assert r.answer == NO_CONTEXT_ANSWER["it"] and r.citations == [] and scripted_chat.calls == 0
+    assert r.retrieved == [] and set(r.timings_ms) == {"retrieve"}
+    assert r.usage.calls == 1  # the question embedding only
+
+
+def test_ask_unknown_corpus_raises(dbos_runtime):
+    with pytest.raises(NotFoundError):
+        ask_wf(AskRequest(question="x", corpus_id="nope"))

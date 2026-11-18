@@ -39,6 +39,7 @@ def init_dbos(settings: Settings) -> None:
         check_embed_dim(conn, settings.embed_dim)
     # Workflows must be registered before launch: DBOS derives the application version
     # (which gates recovery) from the registered workflow code.
+    import kiwi.workflows.ask  # noqa: F401
     import kiwi.workflows.ingest  # noqa: F401
 
     # Set before launch: recovered workflows may start running steps right away.
