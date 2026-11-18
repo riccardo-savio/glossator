@@ -45,6 +45,24 @@ def row_to_chunk(row: tuple) -> Chunk:
     )
 
 
+SECTION_COLS = "id, document_id, parent_id, key, kind, label, heading, text, ordinal"
+
+
+def row_to_section(row: tuple) -> Section:
+    """Build a Section from a row selected in ``SECTION_COLS`` order."""
+    return Section(
+        id=row[0],
+        document_id=row[1],
+        parent_id=row[2],
+        key=row[3],
+        kind=row[4],
+        label=row[5] or "",
+        heading=row[6] or "",
+        text=row[7],
+        ordinal=row[8],
+    )
+
+
 def upsert_corpus(conn: psycopg.Connection, corpus: Corpus) -> None:
     conn.execute(
         "INSERT INTO corpora (id, name, language) VALUES (%s, %s, %s) "
@@ -147,24 +165,10 @@ def replace_sections(
 
 def load_sections(conn: psycopg.Connection, doc_id: UUID) -> list[Section]:
     rows = conn.execute(
-        "SELECT id, document_id, parent_id, key, kind, label, heading, text, ordinal "
-        "FROM sections WHERE document_id = %s ORDER BY position",
+        f"SELECT {SECTION_COLS} FROM sections WHERE document_id = %s ORDER BY position",
         (doc_id,),
     ).fetchall()
-    return [
-        Section(
-            id=r[0],
-            document_id=r[1],
-            parent_id=r[2],
-            key=r[3],
-            kind=r[4],
-            label=r[5] or "",
-            heading=r[6] or "",
-            text=r[7],
-            ordinal=r[8],
-        )
-        for r in rows
-    ]
+    return [row_to_section(r) for r in rows]
 
 
 def replace_chunks(
