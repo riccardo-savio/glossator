@@ -144,14 +144,14 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
             return result(args.text, raw, False)
         for call in calls:
             if call.name == "answer":
+                messages.append(tool_message(call.id, ANSWER_ERROR))
                 continue
             out = tool_step(req, call, tools)
-            seen.update({str(sc.chunk.id): sc for sc in out.chunks})
+            for sc in out.chunks:
+                seen.setdefault(str(sc.chunk.id), sc)
             usage += out.usage
             tools_ms += out.latency_ms
             messages.append(tool_message(call.id, out.content))
-        if answer_call is not None:
-            messages.append(tool_message(answer_call.id, ANSWER_ERROR))
 
     if not seen:
         return result(NO_CONTEXT_ANSWER[corpus.language], None, True)

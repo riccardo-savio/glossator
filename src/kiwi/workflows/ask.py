@@ -1,5 +1,8 @@
 """Durable ``ask``: retrieve → generate, one checkpointed DBOS step each.
 
+The ``agentic`` strategy branches to ``run_agentic`` (a tool-calling loop, see
+``kiwi.workflows.agentic``) right after the corpus step; the other strategies follow the path below.
+
 ``retrieve_step`` returns the retrieved chunks (at most ``top_k``): they are the run's
 trace, inspectable in the workflow's step outputs. Timings are measured inside the steps,
 so the workflow body stays deterministic and branches only on step outputs.

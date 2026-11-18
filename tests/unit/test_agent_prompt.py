@@ -9,7 +9,7 @@ def test_prompt_mentions_corpus_budget_and_question():
         "Quando?", CORPUS, ["search", "read_section", "follow_reference", "answer"], 5
     )
     assert msgs[0]["role"] == "system" and "GDPR" in msgs[0]["content"]
-    assert "follow_reference" in msgs[0]["content"] and "5" in msgs[0]["content"]
+    assert "follow_reference" in msgs[0]["content"] and "at most 5 turns" in msgs[0]["content"]
     assert msgs[1] == {"role": "user", "content": "Question: Quando?"}
 
 

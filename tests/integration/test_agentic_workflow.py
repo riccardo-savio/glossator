@@ -72,6 +72,7 @@ def test_budget_with_nothing_seen_skips_llm(dbos_runtime, empty_corpus_it, scrip
     scripted_chat.responses = [calls(("search", {"query": "x"}))]
     r = ask_wf(AskRequest(question="x", corpus_id="vuoto", strategy="agentic", max_steps=1))
     assert r.answer == NO_CONTEXT_ANSWER["it"] and scripted_chat.calls == 1
+    assert r.budget_exhausted
 
 
 def test_tool_errors_are_fed_back(dbos_runtime, indexed_gdpr, scripted_chat):
@@ -89,3 +90,47 @@ def test_plain_text_twice_fails_naming_tool_calling(dbos_runtime, indexed_gdpr, 
     scripted_chat.responses = [{"content": "Ecco la risposta"}, {"content": "Ancora testo"}]
     with pytest.raises(LLMOutputError, match="tool calling"):
         ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
+
+
+def test_invalid_answer_with_search_runs_search_and_continues(
+    dbos_runtime, indexed_gdpr, scripted_chat
+):
+    scripted_chat.responses = [
+        calls(("search", {"query": "consenso"}), ("answer", {"citations": []})),
+        calls(("answer", {"text": "ok", "citations": []})),
+    ]
+    r = ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
+    tool_msgs = [m for m in scripted_chat.received[1] if m["role"] == "tool"]
+    assert len(tool_msgs) == 2
+    assert tool_msgs[0]["content"].startswith("Found ")
+    assert tool_msgs[1]["content"].startswith("error: answer needs")
+    assert r.answer == "ok" and r.steps == 2 and r.retrieved
+
+
+def test_valid_answer_skips_other_calls_in_the_turn(dbos_runtime, indexed_gdpr, scripted_chat):
+    scripted_chat.responses = [
+        calls(("search", {"query": "consenso"}), ("answer", {"text": "ok", "citations": []}))
+    ]
+    r = ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
+    assert scripted_chat.calls == 1 and r.steps == 1 and r.retrieved == []
+
+
+def test_nudge_resets_after_a_tool_turn(dbos_runtime, indexed_gdpr, scripted_chat):
+    scripted_chat.responses = [
+        {"content": "thinking"},
+        calls(("search", {"query": "consenso"})),
+        {"content": "more thinking"},
+        calls(("answer", {"text": "ok", "citations": []})),
+    ]
+    r = ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
+    assert r.answer == "ok" and r.steps == 4
+
+
+def test_every_invalid_answer_call_gets_a_tool_message(dbos_runtime, indexed_gdpr, scripted_chat):
+    scripted_chat.responses = [
+        calls(("answer", {"citations": []}), ("answer", {"text": ""})),
+        calls(("answer", {"text": "ok", "citations": []})),
+    ]
+    ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
+    tool_msgs = [m for m in scripted_chat.received[1] if m["role"] == "tool"]
+    assert len(tool_msgs) == 2 and all("answer needs" in m["content"] for m in tool_msgs)
