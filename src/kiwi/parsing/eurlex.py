@@ -11,6 +11,7 @@ Articles without numbered paragraph blocks (e.g. definitions) keep their numbere
 and any tables directly inside them, in their own text.
 """
 
+import hashlib
 import re
 
 from selectolax.lexbor import LexborHTMLParser, LexborNode
@@ -170,6 +171,15 @@ def _add_annex(b: _Builder, node: LexborNode, numeral: str) -> None:
     label = _clean(titles[0]) if titles else f"ALLEGATO {numeral}"
     heading = _clean(titles[1]) if len(titles) > 1 else ""
     b.add(f"annex-{numeral}", "annex", label, heading, "\n".join(_blocks(node)), None)
+
+
+def content_fingerprint(parsed: ParsedDocument) -> str:
+    """Stable sha256 of the parsed content, immune to volatile markup in the raw HTML.
+
+    EUR-Lex pages embed monitoring scripts whose ids change on every request, so the raw
+    bytes of two downloads of the same act differ; the parsed document does not.
+    """
+    return hashlib.sha256(parsed.model_dump_json().encode()).hexdigest()
 
 
 def parse_eurlex(html: str) -> ParsedDocument:

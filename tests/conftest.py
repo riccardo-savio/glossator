@@ -118,7 +118,7 @@ def _index_corpus(conn, corpus_id: str, sections, source: str, title: str = "GDP
         for s in sections
     ]
     upsert_corpus(conn, Corpus(id=corpus_id, name=corpus_id, language="it"))
-    save_document(conn, doc_id, corpus_id, source, title, "<html/>")
+    save_document(conn, doc_id, corpus_id, source, title, "<html/>", "h")
     refs = [
         SectionRef(src_section_id=s.id, raw=r.raw, target_key=r.target_key, external=r.external)
         for s in local

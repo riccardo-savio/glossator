@@ -100,3 +100,20 @@ def test_reingest_after_failed_parse_rebuilds_index(
     assert count(conn, "chunks where heading like '%zibaldone%'") >= 1
     assert count(conn, "chunks where embedding is null") == 0
     assert ingest_document_wf("gdpr", source).skipped
+
+
+def test_reingest_skipped_when_only_monitoring_script_changes(
+    dbos_runtime, conn, gdpr_corpus, tmp_path
+):
+    html = (FIXTURES / "gdpr_excerpt.html").read_text()
+    script = '<script data-dtconfig="agentId={}|rpid={}"></script>'
+    path = tmp_path / "gdpr.html"
+    path.write_text(html.replace("<body", script.format("AAA", "1") + "<body", 1))
+    source = f"file:{path}"
+    first = ingest_document_wf("gdpr", source)
+    assert not first.skipped and first.embed_usage.calls >= 1
+
+    path.write_text(html.replace("<body", script.format("BBB", "2") + "<body", 1))
+    second = ingest_document_wf("gdpr", source)
+    assert second.skipped and second.embed_usage.calls == 0
+    assert count(conn, "chunks") == first.chunks

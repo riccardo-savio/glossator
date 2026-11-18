@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from kiwi.parsing.eurlex import parse_eurlex
+from kiwi.parsing.eurlex import content_fingerprint, parse_eurlex
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "eurlex"
 
@@ -112,3 +112,27 @@ def test_point_keys_stay_unique_for_bullets_and_repeated_labels():
         "art-9/par-1/pt-a",
         "art-9/par-1/pt-a-2",
     ]
+
+
+def _with_monitoring_script(html: str, agent_id: str, rpid: str) -> str:
+    script = (
+        '<script type="text/javascript" src="/js/ruxit.js" '
+        f'data-dtconfig="app=1|agentId={agent_id}|rpid={rpid}|cuc=x"></script>'
+    )
+    assert "<body" in html
+    return html.replace("<body", script + "<body", 1)
+
+
+def test_fingerprint_ignores_monitoring_script_ids():
+    base = read_fixture("gdpr_excerpt.html")
+    a = _with_monitoring_script(base, "AAA111", "111")
+    b = _with_monitoring_script(base, "BBB222", "222")
+    assert a != b
+    assert content_fingerprint(parse_eurlex(a)) == content_fingerprint(parse_eurlex(b))
+
+
+def test_fingerprint_changes_with_article_text():
+    base = read_fixture("gdpr_excerpt.html")
+    changed = base.replace("Liceità del trattamento", "Liceità zibaldone")
+    assert changed != base
+    assert content_fingerprint(parse_eurlex(changed)) != content_fingerprint(parse_eurlex(base))

@@ -15,7 +15,7 @@ from kiwi.db.connection import connect
 from kiwi.domain import SectionRef, build_sections, document_id
 from kiwi.inference.base import Usage
 from kiwi.inference.factory import get_embedder
-from kiwi.parsing.eurlex import parse_eurlex
+from kiwi.parsing.eurlex import content_fingerprint, parse_eurlex
 from kiwi.parsing.references import extract_refs
 from kiwi.sources.eurlex import fetch_source
 from kiwi.store.repository import (
@@ -57,13 +57,15 @@ def _enclosing_article(key: str) -> str | None:
 
 @DBOS.step()
 def fetch_step(corpus_id: str, source: str) -> tuple[str, bool]:
-    """Store the source's raw HTML; return (document id, whether the content changed)."""
+    """Store the raw HTML fingerprinted by its parsed content; return (document id, changed)."""
     doc_id = document_id(corpus_id, source)
     with _connect() as conn:
         corpus = get_corpus(conn, corpus_id)
         html = fetch_source(source, corpus.language)
-        title = parse_eurlex(html).title
-        changed = save_document(conn, doc_id, corpus_id, source, title, html)
+        parsed = parse_eurlex(html)
+        changed = save_document(
+            conn, doc_id, corpus_id, source, parsed.title, html, content_fingerprint(parsed)
+        )
     return str(doc_id), changed
 
 

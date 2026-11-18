@@ -1,6 +1,5 @@
 """Persistence for corpora, documents, sections, references and chunks."""
 
-import hashlib
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -64,10 +63,19 @@ def get_corpus(conn: psycopg.Connection, corpus_id: str) -> Corpus:
 
 
 def save_document(
-    conn: psycopg.Connection, doc_id: UUID, corpus_id: str, source: str, title: str, raw: str
+    conn: psycopg.Connection,
+    doc_id: UUID,
+    corpus_id: str,
+    source: str,
+    title: str,
+    raw: str,
+    content_hash: str,
 ) -> bool:
-    """Insert or update a document; return False (no write) if the content is unchanged."""
-    content_hash = hashlib.sha256(raw.encode()).hexdigest()
+    """Insert or update a document; return False (no write) if ``content_hash`` is unchanged.
+
+    ``content_hash`` fingerprints the parsed content (see ``content_fingerprint``), not
+    the raw HTML, which carries volatile markup.
+    """
     row = conn.execute("SELECT content_hash FROM documents WHERE id = %s", (doc_id,)).fetchone()
     if row is not None and row[0] == content_hash:
         return False

@@ -29,7 +29,7 @@ def count(conn, table):
 def doc(conn, gdpr_sections):
     upsert_corpus(conn, Corpus(id="gdpr", name="GDPR", language="it"))
     doc_id = gdpr_sections[0].document_id
-    save_document(conn, doc_id, "gdpr", "file:x", "GDPR", "<html/>")
+    save_document(conn, doc_id, "gdpr", "file:x", "GDPR", "<html/>", "h")
     return doc_id
 
 
@@ -53,9 +53,9 @@ def test_corpus_roundtrip_and_not_found(conn):
 def test_save_document_skips_unchanged_content(conn):
     upsert_corpus(conn, Corpus(id="c", name="C", language="it"))
     d = document_id("c", "s")
-    assert save_document(conn, d, "c", "s", "T", "raw1") is True
-    assert save_document(conn, d, "c", "s", "T", "raw1") is False
-    assert save_document(conn, d, "c", "s", "T2", "raw2") is True
+    assert save_document(conn, d, "c", "s", "T", "raw1", "h1") is True
+    assert save_document(conn, d, "c", "s", "T", "raw1", "h1") is False
+    assert save_document(conn, d, "c", "s", "T2", "raw2", "h2") is True
     assert load_raw(conn, d) == "raw2"
     assert conn.execute("select title from documents").fetchone()[0] == "T2"
     with pytest.raises(NotFoundError):
@@ -141,5 +141,5 @@ def test_index_counts_track_whether_sections_match_current_content(conn, doc, gd
     counts = index_counts(conn, doc, "plain")
     assert counts.up_to_date and counts.sections == len(gdpr_sections)
     assert (counts.refs, counts.chunks, counts.missing_embeddings) == (0, 0, 0)
-    save_document(conn, doc, "gdpr", "file:x", "GDPR", "<html>new</html>")
+    save_document(conn, doc, "gdpr", "file:x", "GDPR", "<html>new</html>", "hnew")
     assert not index_counts(conn, doc, "plain").up_to_date
