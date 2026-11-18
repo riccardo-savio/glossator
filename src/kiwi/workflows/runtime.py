@@ -8,6 +8,9 @@ Queues are rows in the DBOS system database (dbos 3.6), so they can only be regi
 once DBOS is launched; ``ingest_queue()`` looks the queue up when a workflow needs it.
 """
 
+import hashlib
+import importlib
+import inspect
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -23,7 +26,36 @@ from kiwi.errors import ConfigError, KiwiError
 APP_NAME = "kiwi"
 INGEST_QUEUE = "ingest"
 
+# Modules whose code a workflow replay depends on. DBOS hashes only the ``@DBOS.workflow``
+# functions, so loop helpers must be covered here or a changed loop would be "recovered".
+VERSIONED_MODULES = (
+    "kiwi.agent.prompt",
+    "kiwi.agent.tools",
+    "kiwi.answer",
+    "kiwi.workflows.agentic",
+    "kiwi.workflows.ask",
+    "kiwi.workflows.ingest",
+)
+
 _settings: Settings | None = None
+
+
+def hash_sources(sources: dict[str, str]) -> str:
+    """Stable version string for ``{module name: source text}``."""
+    digest = hashlib.sha256()
+    for name in sorted(sources):
+        digest.update(name.encode())
+        digest.update(b"\0")
+        digest.update(sources[name].encode())
+        digest.update(b"\0")
+    return digest.hexdigest()[:32]
+
+
+def application_version() -> str:
+    """DBOS application version: pending runs are only recovered by identical workflow code."""
+    return hash_sources(
+        {name: inspect.getsource(importlib.import_module(name)) for name in VERSIONED_MODULES}
+    )
 
 
 class _HideExpectedErrors(logging.Filter):
@@ -47,8 +79,7 @@ def init_dbos(settings: Settings) -> None:
     with connect(settings) as conn:
         migrate(conn, settings.embed_dim)
         check_embed_dim(conn, settings.embed_dim)
-    # Workflows must be registered before launch: DBOS derives the application version
-    # (which gates recovery) from the registered workflow code.
+    # Workflows must be registered before launch.
     import kiwi.workflows.ask  # noqa: F401
     import kiwi.workflows.ingest  # noqa: F401
 
@@ -58,6 +89,7 @@ def init_dbos(settings: Settings) -> None:
         DBOS(
             config={
                 "name": APP_NAME,
+                "application_version": application_version(),
                 "system_database_url": settings.database_url,
                 "log_level": "WARNING",
             }
