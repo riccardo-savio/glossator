@@ -90,6 +90,8 @@ def build_mcp(settings: Settings) -> FastMCP:
             request = AskRequest(
                 question=question, corpus_id=corpus_id, strategy=strategy, max_steps=max_steps
             )
+            with open_connection() as conn:
+                get_corpus(conn, corpus_id)  # unknown corpus: fail before any run exists
             result = ask_wf(request)
             return TypeAdapter(AskResult).dump_python(result, mode="json")
 

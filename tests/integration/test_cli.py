@@ -90,6 +90,7 @@ def test_cli_unknown_corpus_is_clean_error(cli_env):
     run(["db", "init"], cli_env)
     r = run(["ask", "nope", "x"], cli_env, check=False)
     assert r.returncode == 2 and "nope" in r.stderr and "Traceback" not in r.stderr
+    assert json.loads(run(["runs", "list", "--json"], cli_env).stdout) == []  # no run created
 
 
 def test_cli_unreachable_database_is_clean_error(cli_env):

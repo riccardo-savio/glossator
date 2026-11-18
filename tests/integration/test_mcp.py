@@ -5,12 +5,14 @@ import os
 import tempfile
 
 import pytest
+from dbos import DBOS
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 from tests.fakes import fake_env
 from tests.integration.test_cli import GDPR_FILE_SOURCE, REPO_ROOT, run
 
 from kiwi.mcp_server import build_mcp
+from kiwi.runs import list_runs
 
 pytestmark = pytest.mark.integration
 
@@ -94,8 +96,10 @@ def test_mcp_ask_rejects_bad_max_steps(dbos_runtime, indexed_gdpr):
 
 
 def test_mcp_unknown_corpus_is_tool_error(dbos_runtime):
+    before = len(list_runs(DBOS, 100))
     assert "nope" in call_error(dbos_runtime, "ask", {"corpus_id": "nope", "question": "x"})
     assert "nope" in call_error(dbos_runtime, "search", {"corpus_id": "nope", "query": "x"})
+    assert len(list_runs(DBOS, 100)) == before  # no run was created
 
 
 def test_mcp_stdio_smoke(make_database):
@@ -117,8 +121,14 @@ def test_mcp_stdio_smoke(make_database):
             hits = (
                 await client.call_tool("search", {"corpus_id": "gdpr", "query": "consenso"})
             ).data
-            return corpora, hits
+            answer = (
+                await client.call_tool(
+                    "ask", {"corpus_id": "gdpr", "question": "consenso", "strategy": "agentic"}
+                )
+            ).data
+            return corpora, hits, answer
 
-    corpora, hits = asyncio.run(asyncio.wait_for(go(), 120))
+    corpora, hits, answer = asyncio.run(asyncio.wait_for(go(), 120))
     assert corpora == [{"id": "gdpr", "name": "GDPR", "language": "it"}]
     assert hits
+    assert answer["citations"]  # a DBOS workflow ran without polluting stdout

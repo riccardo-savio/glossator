@@ -58,6 +58,11 @@ def test_unknown_corpus_is_404_and_starts_nothing(client, conn):
     assert len(client.get("/runs?limit=100").json()) == before
 
 
+def test_runs_limit_is_validated(client):
+    assert client.get("/runs?limit=0").status_code == 422
+    assert client.get("/runs?limit=501").status_code == 422
+
+
 def test_unknown_run_is_404(client):
     assert client.get("/runs/nope").status_code == 404
     assert client.get("/runs/nope/events").status_code == 404

@@ -356,6 +356,25 @@ def test_tools_rejected_by_endpoint_is_config_error():
     assert str(roundtrip(ei.value)) == str(ei.value)
 
 
+def test_tool_call_with_null_id_and_arguments_is_tolerated():
+    def handler(body, n):
+        out = tool_call_response("search", {})
+        call = out["choices"][0]["message"]["tool_calls"][0]
+        call["id"], call["function"]["arguments"] = None, None
+        return out
+
+    turn, _ = chat(Mock(handler)).complete_tools(MSGS, [SEARCH_SPEC])
+    assert turn.tool_calls[0].id == "call_0" and turn.tool_calls[0].arguments == "{}"
+
+
+def test_400_after_tool_results_is_not_blamed_on_tool_calling():
+    mock = Mock(lambda body, n: (400, {"error": {"message": "context length exceeded"}}))
+    msgs = [*MSGS, tool_message("c1", "result")]
+    with pytest.raises(InferenceError, match="context length exceeded") as ei:
+        chat(mock).complete_tools(msgs, [SEARCH_SPEC])
+    assert not isinstance(ei.value, ConfigError)
+
+
 def test_tools_other_api_error_is_inference_error():
     c = OpenAIChat("http://x/v1", "", "m", http_client=client_with(status_handler(401)))
     with pytest.raises(InferenceError, match="chat endpoint error: 401"):

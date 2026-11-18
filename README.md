@@ -83,7 +83,8 @@ uv run kiwi runs recover                      # finish runs left pending by a cr
 `runs list` and `runs show` only read the DBOS tables; they never resume anything, so a run
 left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `kiwi runs recover`
 (the same as `kiwi ingest --recover-only`): the run resumes from its last completed step,
-and model calls and tool calls already checkpointed are not repeated.
+and model calls and tool calls already checkpointed are not repeated. Runs left pending by a
+different kiwi version (changed workflow or agent code) are not recovered automatically.
 
 ## MCP server
 
@@ -103,6 +104,9 @@ Tools:
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
+While `kiwi mcp` is running, use only `kiwi runs list|show` from other terminals: any other
+kiwi command (ask, ingest, runs recover) launches DBOS and takes over in-flight runs,
+repeating model calls.
 
 ## HTTP API
 
@@ -126,6 +130,10 @@ The event stream emits one `step` event per completed step, then a `done` event 
 run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus
 or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
 
+While `kiwi serve` is running, use only `kiwi runs list|show` from other terminals: any other
+kiwi command (ask, ingest, runs recover) launches DBOS and takes over in-flight runs,
+repeating model calls.
+
 ## Configuration
 
 See `.env.example`; every variable is documented there.
@@ -146,8 +154,8 @@ src/kiwi/
   http_api.py     HTTP API (ask, runs, SSE step stream)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
   runs.py         run inspection from DBOS checkpoints
-  workflows/      DBOS runtime, durable ingestion and ask workflows
-  strategies/     retrieval strategies (dense, hybrid, agentic)
+  workflows/      DBOS runtime, durable ingest and ask workflows, the agentic loop (agentic.py)
+  strategies/     dense and hybrid retrieval strategies
   store/          repository, dense/BM25 search, RRF fusion
   sources/        EUR-Lex and file sources
   parsing/        EUR-Lex HTML parsing, cross-reference extraction

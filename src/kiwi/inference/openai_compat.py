@@ -93,6 +93,10 @@ class OpenAIChat:
                 tool_choice="auto",
             )
         except openai.BadRequestError as exc:
+            if any(m.get("role") == "tool" for m in messages):
+                # Not the first tool-enabled call: the endpoint handled tools before, so
+                # this is something else (e.g. context overflow), not a missing capability.
+                raise _endpoint_error("chat", exc) from None
             message = str(getattr(exc, "message", "") or exc)
             raise ConfigError(
                 f"Chat model {self._model!r} rejected the request: {message}; "
@@ -108,8 +112,12 @@ class OpenAIChat:
         )
         message = response.choices[0].message if response.choices else None
         calls = [
-            ToolCall(id=c.id, name=c.function.name, arguments=c.function.arguments)
-            for c in (message.tool_calls or [] if message else [])
+            ToolCall(
+                id=c.id or f"call_{i}",
+                name=c.function.name,
+                arguments=c.function.arguments or "{}",
+            )
+            for i, c in enumerate(message.tool_calls or [] if message else [])
             if c.type == "function"
         ]
         return AssistantTurn(content=message.content if message else None, tool_calls=calls), usage

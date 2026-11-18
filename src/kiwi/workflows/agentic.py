@@ -29,6 +29,7 @@ from kiwi.store.sections import corpus_has_references
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.runtime import current_settings, open_connection
 
+FINALIZE_MAX_CHUNKS = 20  # context blocks sent to the budget-exhausted answer
 ANSWER_ERROR = "error: answer needs `text` and `citations` (list of chunk ids)"
 
 
@@ -89,6 +90,11 @@ def _parse_answer(call: ToolCall) -> AnswerArgs | None:
         return AnswerArgs.model_validate(json.loads(call.arguments))
     except (json.JSONDecodeError, ValidationError):
         return None
+
+
+def finalize_context(seen: dict[str, ScoredChunk]) -> list[ScoredChunk]:
+    """The first ``FINALIZE_MAX_CHUNKS`` seen chunks, in first-appearance order."""
+    return list(seen.values())[:FINALIZE_MAX_CHUNKS]
 
 
 def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
@@ -155,7 +161,7 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
 
     if not seen:
         return result(NO_CONTEXT_ANSWER[corpus.language], None, True)
-    raw, final_usage, final_ms = finalize_step(req.question, list(seen.values()))
+    raw, final_usage, final_ms = finalize_step(req.question, finalize_context(seen))
     usage += final_usage
     llm_ms += final_ms
     return result(raw.answer, raw, True)

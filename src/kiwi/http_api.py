@@ -2,9 +2,10 @@
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 from dbos import DBOS
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -55,7 +56,7 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
         return AskAccepted(run_id=handle.workflow_id)
 
     @app.get("/runs")
-    def runs(limit: int = 20) -> list[RunSummary]:
+    def runs(limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[RunSummary]:
         return list_runs(DBOS, limit)
 
     @app.get("/runs/{run_id}")
