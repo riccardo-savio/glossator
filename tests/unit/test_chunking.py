@@ -104,3 +104,22 @@ def test_all_fixture_chunks_within_budget(name, title):
     assert all(c.text.strip() for c in chunks)
     keys = [(c.section_id, c.ordinal) for c in chunks]
     assert len(set(keys)) == len(keys)
+
+
+def test_nested_points_keep_document_order():
+    # Ordinals are per (parent, kind), so b.i (0) must not sort ahead of b (1).
+    secs = [
+        make_section("art-1/par-1", "paragraph", "Testo:", label="1."),
+        make_section("art-1/par-1/pt-a", "point", "uno", label="a)", parent="art-1/par-1"),
+        make_section(
+            "art-1/par-1/pt-b", "point", "due", label="b)", parent="art-1/par-1", ordinal=1
+        ),
+        make_section(
+            "art-1/par-1/pt-b/pt-i", "point", "due-i", label="i)", parent="art-1/par-1/pt-b"
+        ),
+        make_section(
+            "art-1/par-1/pt-c", "point", "tre", label="c)", parent="art-1/par-1", ordinal=2
+        ),
+    ]
+    (chunk,) = chunk_sections(secs, "c", "T", "plain")
+    assert chunk.text.split("\n") == ["Testo:", "a) uno", "b) due", "i) due-i", "c) tre"]

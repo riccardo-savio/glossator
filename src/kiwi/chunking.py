@@ -116,7 +116,7 @@ def chunk_sections(
         return cur
 
     points: dict[uuid.UUID, list[Section]] = {}
-    for sec in sorted((s for s in sections if s.kind == "point"), key=lambda s: s.ordinal):
+    for sec in (s for s in sections if s.kind == "point"):  # document order
         if (o := owner(sec)) is not None:
             points.setdefault(o.id, []).append(sec)
 
