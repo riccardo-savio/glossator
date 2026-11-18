@@ -5,9 +5,11 @@ import pytest
 from kiwi.domain import Corpus
 from kiwi.errors import NotFoundError
 from kiwi.store.repository import upsert_corpus
+from kiwi.workflows import ingest as ingest_module
 from kiwi.workflows.ingest import ingest_corpus_wf, ingest_document_wf
 
-AIACT_SOURCE = f"file:{Path(__file__).parents[1] / 'fixtures' / 'eurlex' / 'aiact_excerpt.html'}"
+FIXTURES = Path(__file__).parents[1] / "fixtures" / "eurlex"
+AIACT_SOURCE = f"file:{FIXTURES / 'aiact_excerpt.html'}"
 
 pytestmark = pytest.mark.integration
 
@@ -69,3 +71,32 @@ def test_ingest_corpus_runs_every_source(dbos_runtime, conn, gdpr_corpus, gdpr_f
 def test_ingest_unknown_corpus_raises(dbos_runtime, conn, gdpr_fixture_source):
     with pytest.raises(NotFoundError):
         ingest_document_wf("missing", gdpr_fixture_source)
+
+
+def test_reingest_after_failed_parse_rebuilds_index(
+    dbos_runtime, conn, gdpr_corpus, tmp_path, monkeypatch
+):
+    path = tmp_path / "gdpr.html"
+    html = (FIXTURES / "gdpr_excerpt.html").read_text()
+    path.write_text(html)
+    source = f"file:{path}"
+    ingest_document_wf("gdpr", source)
+
+    # new content is fetched and saved, then parsing fails before the index is rebuilt
+    path.write_text(html.replace("Liceità del trattamento", "Liceità zibaldone"))
+
+    def broken_replace_sections(*args, **kwargs):
+        raise RuntimeError("parse failed")
+
+    with monkeypatch.context() as m:
+        m.setattr(ingest_module, "replace_sections", broken_replace_sections)
+        with pytest.raises(RuntimeError, match="parse failed"):
+            ingest_document_wf("gdpr", source)
+    assert count(conn, "chunks where text like '%zibaldone%' or heading like '%zibaldone%'") == 0
+
+    # the content is unchanged since the failed run, but the index is stale: rebuild it
+    r = ingest_document_wf("gdpr", source)
+    assert not r.skipped and r.embed_usage.calls >= 1
+    assert count(conn, "chunks where heading like '%zibaldone%'") >= 1
+    assert count(conn, "chunks where embedding is null") == 0
+    assert ingest_document_wf("gdpr", source).skipped

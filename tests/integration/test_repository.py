@@ -8,6 +8,7 @@ from kiwi.parsing.references import extract_refs
 from kiwi.store.repository import (
     chunks_missing_embedding,
     get_corpus,
+    index_counts,
     load_raw,
     load_sections,
     replace_chunks,
@@ -132,3 +133,13 @@ def test_replace_sections_cascades_to_chunks(conn, doc, gdpr_sections, gdpr_refs
     replace_chunks(conn, doc, "plain", chunk_sections(gdpr_sections, "gdpr", "GDPR", "plain"), "it")
     replace_sections(conn, doc, gdpr_sections, gdpr_refs)
     assert count(conn, "chunks") == 0
+
+
+def test_index_counts_track_whether_sections_match_current_content(conn, doc, gdpr_sections):
+    assert not index_counts(conn, doc, "plain").up_to_date  # saved, never indexed
+    replace_sections(conn, doc, gdpr_sections, [])
+    counts = index_counts(conn, doc, "plain")
+    assert counts.up_to_date and counts.sections == len(gdpr_sections)
+    assert (counts.refs, counts.chunks, counts.missing_embeddings) == (0, 0, 0)
+    save_document(conn, doc, "gdpr", "file:x", "GDPR", "<html>new</html>")
+    assert not index_counts(conn, doc, "plain").up_to_date

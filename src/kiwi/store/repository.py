@@ -14,8 +14,12 @@ CHUNK_COLS = "id, section_id, document_id, corpus_id, profile, ordinal, heading,
 
 @dataclass(frozen=True)
 class IndexCounts:
-    """What is stored for a document: sections and refs, chunks of one profile."""
+    """What is stored for a document: sections and refs, chunks of one profile.
 
+    ``up_to_date``: the sections were built from the document's current raw content.
+    """
+
+    up_to_date: bool
     sections: int
     refs: int
     chunks: int
@@ -87,9 +91,13 @@ def load_raw(conn: psycopg.Connection, doc_id: UUID) -> str:
 def replace_sections(
     conn: psycopg.Connection, doc_id: UUID, sections: list[Section], refs: list[SectionRef]
 ) -> None:
-    """Atomically replace a document's sections and refs (cascades to its chunks)."""
+    """Atomically replace a document's sections and refs (cascades to its chunks).
+
+    Also marks the document's current content as indexed (``indexed_hash``).
+    """
     with conn.transaction():
         conn.execute("DELETE FROM sections WHERE document_id = %s", (doc_id,))
+        conn.execute("UPDATE documents SET indexed_hash = content_hash WHERE id = %s", (doc_id,))
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO sections (id, document_id, parent_id, key, kind, label, heading,"
@@ -204,7 +212,9 @@ def set_embeddings(conn: psycopg.Connection, items: list[tuple[UUID, list[float]
 
 def index_counts(conn: psycopg.Connection, doc_id: UUID, profile: str) -> IndexCounts:
     row = conn.execute(
-        "SELECT (SELECT count(*) FROM sections WHERE document_id = %(doc)s),"
+        "SELECT coalesce((SELECT indexed_hash = content_hash FROM documents"
+        "  WHERE id = %(doc)s), false),"
+        " (SELECT count(*) FROM sections WHERE document_id = %(doc)s),"
         " (SELECT count(*) FROM section_refs r JOIN sections s ON s.id = r.src_section_id"
         "  WHERE s.document_id = %(doc)s),"
         " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s),"

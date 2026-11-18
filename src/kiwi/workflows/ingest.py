@@ -116,20 +116,21 @@ def counts_step(document_id: str, profile: str) -> IndexCounts:
 
 @DBOS.workflow()
 def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> IngestReport:
-    doc_id, changed = fetch_step(corpus_id, source)
-    if not changed:
-        stored = counts_step(doc_id, profile)
-        if stored.chunks:
-            # Same content, already chunked: only embed what is missing (e.g. after a crash).
-            usage = embed_step(doc_id, profile) if stored.missing_embeddings else Usage()
-            return IngestReport(
-                doc_id,
-                stored.sections,
-                stored.refs,
-                stored.chunks,
-                usage,
-                skipped=not stored.missing_embeddings,
-            )
+    # `changed` alone cannot decide: a run that saved new content and then failed
+    # leaves an unchanged document with a stale index. The stored counts can.
+    doc_id, _changed = fetch_step(corpus_id, source)
+    stored = counts_step(doc_id, profile)
+    if stored.up_to_date and stored.chunks:
+        # Index built from the current content: only embed what is missing (e.g. after a crash).
+        usage = embed_step(doc_id, profile) if stored.missing_embeddings else Usage()
+        return IngestReport(
+            doc_id,
+            stored.sections,
+            stored.refs,
+            stored.chunks,
+            usage,
+            skipped=not stored.missing_embeddings,
+        )
     sections, refs = parse_step(doc_id)
     chunks = chunk_step(doc_id, corpus_id, profile)
     usage = embed_step(doc_id, profile)
