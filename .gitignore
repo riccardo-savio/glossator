@@ -7,3 +7,6 @@ __pycache__/
 .ruff_cache/
 dist/
 *.egg-info/
+
+# Private design notes and plans (kept local, not published)
+docs/superpowers/
