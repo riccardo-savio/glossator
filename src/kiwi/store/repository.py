@@ -62,6 +62,11 @@ def get_corpus(conn: psycopg.Connection, corpus_id: str) -> Corpus:
     return Corpus(id=row[0], name=row[1], language=row[2])
 
 
+def list_corpora(conn: psycopg.Connection) -> list[Corpus]:
+    rows = conn.execute("SELECT id, name, language FROM corpora ORDER BY id").fetchall()
+    return [Corpus(id=r[0], name=r[1], language=r[2]) for r in rows]
+
+
 def save_document(
     conn: psycopg.Connection,
     doc_id: UUID,
