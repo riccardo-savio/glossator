@@ -1,0 +1,73 @@
+"""End-to-end smoke test: the real ``kiwi`` entry point as a subprocess, on a database of its own.
+
+A subprocess keeps the CLI's DBOS singleton apart from the session ``dbos_runtime``.
+"""
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+from tests.fakes import fake_env
+
+pytestmark = pytest.mark.integration
+
+REPO_ROOT = Path(__file__).parents[2]
+GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_excerpt.html'}"
+
+
+@pytest.fixture
+def cli_env(make_database):
+    return {
+        **os.environ,
+        **fake_env(make_database()),
+        "PYTHONPATH": str(REPO_ROOT),  # `tests.fakes` importable outside pytest
+    }
+
+
+def run(args, env, check=True):
+    r = subprocess.run(
+        ["uv", "run", "--no-sync", "kiwi", *args],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if check:
+        assert r.returncode == 0, r.stdout + r.stderr
+    return r
+
+
+def test_cli_end_to_end(cli_env):
+    run(["db", "init"], cli_env)
+    run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], cli_env)
+    ingest = run(["ingest", "gdpr", GDPR_FILE_SOURCE], cli_env)
+    assert "chunks" in ingest.stdout
+
+    out = run(["ask", "gdpr", "Quando il trattamento è lecito?", "--json"], cli_env)
+    data = json.loads(out.stdout)  # nothing but the JSON on stdout
+    assert data["citations"] and data["usage"]["calls"] == 2
+
+    human = run(["ask", "gdpr", "Quando il trattamento è lecito?"], cli_env)
+    assert "1. " in human.stdout and "tokens:" in human.stdout and "calls: 2" in human.stdout
+    print(human.stdout)
+
+
+def test_cli_unknown_corpus_is_clean_error(cli_env):
+    run(["db", "init"], cli_env)
+    r = run(["ask", "nope", "x"], cli_env, check=False)
+    assert r.returncode == 2 and "nope" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_cli_unreachable_database_is_clean_error(cli_env):
+    env = {**cli_env, "DATABASE_URL": "postgresql://kiwi:kiwi@127.0.0.1:1/kiwi"}
+    r = run(["db", "init"], env, check=False)
+    assert r.returncode == 1 and r.stderr.strip() and "Traceback" not in r.stderr
+
+
+def test_cli_recover_only_with_nothing_pending(cli_env):
+    run(["db", "init"], cli_env)
+    r = run(["ingest", "--recover-only"], cli_env)
+    assert "0 completed" in r.stdout and "0 failed" in r.stdout

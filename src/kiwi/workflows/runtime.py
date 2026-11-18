@@ -97,11 +97,12 @@ def ingest_queue() -> Queue:
     return queue
 
 
-def wait_for_pending_workflows() -> int:
+def wait_for_pending_workflows() -> tuple[int, int]:
     """Wait until every pending or enqueued workflow of this application version finishes.
 
     Launch has already re-enqueued the workflows a crashed process left pending; this only
-    waits for them (and anything else in flight). Returns how many workflows it waited for.
+    waits for them (and anything else in flight). A failing workflow does not stop the wait.
+    Returns ``(completed, failed)`` counts.
     """
     pending = DBOS.list_workflows(
         status=["PENDING", "ENQUEUED"],
@@ -109,6 +110,11 @@ def wait_for_pending_workflows() -> int:
         load_input=False,
         load_output=False,
     )
+    completed = failed = 0
     for workflow in pending:
-        DBOS.retrieve_workflow(workflow.workflow_id).get_result()
-    return len(pending)
+        try:
+            DBOS.retrieve_workflow(workflow.workflow_id).get_result()
+            completed += 1
+        except Exception:
+            failed += 1
+    return completed, failed
