@@ -16,9 +16,8 @@ from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
 from kiwi.domain import Corpus
 from kiwi.errors import KiwiError, NotFoundError
-from kiwi.mcp_server import build_mcp
 from kiwi.runs import RunStep, follow_run, get_run, list_runs, open_client
-from kiwi.store.repository import upsert_corpus
+from kiwi.store.repository import get_corpus, upsert_corpus
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import AskResult, ask_wf
 from kiwi.workflows.ingest import ingest_corpus_wf
@@ -156,7 +155,10 @@ def ask(
             max_steps=max_steps,
             max_tokens=max_tokens,
         )
-        with dbos_session(get_settings()):
+        settings = get_settings()
+        with connect(settings) as conn:
+            get_corpus(conn, corpus_id)  # unknown corpus: fail before any run exists
+        with dbos_session(settings):
             handle = DBOS.start_workflow(ask_wf, request)
             typer.echo(f"run {handle.workflow_id}", err=True)
             for step in follow_run(DBOS, handle.workflow_id):
@@ -252,6 +254,8 @@ def runs_recover() -> None:
 @app.command()
 def mcp() -> None:
     """Serve ask, search and list_corpora as an MCP server over stdio."""
+    from kiwi.mcp_server import build_mcp
+
     with clean_errors():
         settings = get_settings()
         init_dbos(settings)
@@ -272,7 +276,11 @@ def serve(
     from kiwi.http_api import create_app
 
     with clean_errors():
-        uvicorn.run(create_app(get_settings()), host=host, port=port)
+        settings = get_settings()
+        # DBOS must launch outside uvicorn's event loop (register_queue refuses to run
+        # inside one); the app's lifespan then finds it already running.
+        with dbos_session(settings):
+            uvicorn.run(create_app(settings), host=host, port=port)
 
 
 def format_result(result: AskResult) -> str:
