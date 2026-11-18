@@ -1,0 +1,14 @@
+services:
+  db:
+    image: paradedb/paradedb:0.26.8-pg18
+    environment:
+      POSTGRES_USER: kiwi
+      POSTGRES_PASSWORD: kiwi
+      POSTGRES_DB: kiwi
+    ports:
+      - "5432:5432"
+    volumes:
+      - kiwi-pgdata:/var/lib/postgresql
+
+volumes:
+  kiwi-pgdata:
