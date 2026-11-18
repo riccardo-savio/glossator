@@ -48,3 +48,13 @@ def test_build_messages_formats_blocks():
 
 def test_no_context_answers():
     assert set(NO_CONTEXT_ANSWER) == {"it", "en"}
+
+
+def test_validate_citations_normalizes_case_brackets_and_whitespace():
+    chunks = [sc("a"), sc("b")]
+    raw = RawAnswer(
+        answer="x", citations=[f"[{cid('a').upper()}]", f" {cid('b')} ", cid("a"), "[nope]"]
+    )
+    valid, dropped = validate_citations(raw, chunks)
+    assert [c.chunk_id for c in valid] == [cid("a"), cid("b")]
+    assert dropped == ["[nope]"]

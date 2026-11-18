@@ -49,12 +49,13 @@ def validate_citations(
     valid: list[Citation] = []
     dropped: list[str] = []
     seen: set[str] = set()
-    for cid in raw.citations:
+    for raw_id in raw.citations:
+        cid = raw_id.strip().strip("[]").strip().lower()
         if cid in seen:
             continue
         seen.add(cid)
         if cid in headings:
             valid.append(Citation(chunk_id=cid, heading=headings[cid]))
         else:
-            dropped.append(cid)
+            dropped.append(raw_id)
     return valid, dropped
