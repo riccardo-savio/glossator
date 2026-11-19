@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,8 +19,13 @@ class Settings(BaseSettings):
     embed_batch_size: int = 64
     ingest_concurrency: int = 2
     context_concurrency: int = 4
+    rerank_provider: Literal["local", "remote"] = "local"
+    rerank_model: str = "jinaai/jina-reranker-v2-base-multilingual"
+    rerank_base_url: str | None = None
+    rerank_api_key: str = ""
     chat_factory: str | None = Field(default=None, validation_alias="KIWI_CHAT_FACTORY")
     embedder_factory: str | None = Field(default=None, validation_alias="KIWI_EMBEDDER_FACTORY")
+    reranker_factory: str | None = Field(default=None, validation_alias="KIWI_RERANKER_FACTORY")
 
 
 @lru_cache

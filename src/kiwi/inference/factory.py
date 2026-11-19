@@ -1,10 +1,12 @@
 import importlib
 from collections.abc import Callable
+from functools import cache
 
 from kiwi.config import Settings
 from kiwi.errors import ConfigError
 from kiwi.inference.base import ChatModel, Embedder
 from kiwi.inference.openai_compat import OpenAIChat, OpenAIEmbedder
+from kiwi.inference.rerank import LocalReranker, RemoteReranker, Reranker
 
 
 def _load(path: str) -> Callable:
@@ -37,3 +39,20 @@ def get_embedder(settings: Settings) -> Embedder:
         settings.embed_dim,
         settings.embed_batch_size,
     )
+
+
+@cache
+def _local_reranker(model: str) -> LocalReranker:
+    return LocalReranker(model)
+
+
+def get_reranker(settings: Settings) -> Reranker:
+    if settings.reranker_factory:
+        return _load(settings.reranker_factory)(settings)
+    if settings.rerank_provider == "remote":
+        if not settings.rerank_base_url:
+            raise ConfigError("RERANK_PROVIDER=remote requires RERANK_BASE_URL")
+        return RemoteReranker(
+            settings.rerank_base_url, settings.rerank_api_key, settings.rerank_model
+        )
+    return _local_reranker(settings.rerank_model)

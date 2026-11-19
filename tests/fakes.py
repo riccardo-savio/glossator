@@ -43,6 +43,16 @@ class HashEmbedder:
         return vectors, Usage(prompt_tokens=tokens, calls=1)
 
 
+class OverlapReranker:
+    """Scores a text by the number of tokens it shares with the query."""
+
+    model = "fake-rerank"
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        wanted = set(_TOKEN.findall(query.lower()))
+        return [float(len(wanted & set(_TOKEN.findall(t.lower())))) for t in texts]
+
+
 def _usage_of(response: dict) -> Usage:
     u = response.get("usage")
     if u is None:
@@ -218,11 +228,16 @@ def fake_env(database_url: str) -> dict[str, str]:
         "EMBED_MODEL": "fake-embed",
         "KIWI_CHAT_FACTORY": "tests.fakes:fake_chat_factory",
         "KIWI_EMBEDDER_FACTORY": "tests.fakes:fake_embedder_factory",
+        "KIWI_RERANKER_FACTORY": "tests.fakes:fake_reranker_factory",
     }
 
 
 def fake_embedder_factory(settings) -> HashEmbedder:
     return HashEmbedder(settings.embed_dim)
+
+
+def fake_reranker_factory(settings) -> OverlapReranker:
+    return OverlapReranker()
 
 
 # Chat model a test installs for its duration (see the ``scripted_chat`` fixture).
