@@ -11,7 +11,14 @@ class SourceError(KiwiError):
 
 
 class LLMOutputError(KiwiError):
-    """The LLM returned output that could not be used."""
+    """The LLM returned output that could not be used.
+
+    ``usage`` (a ``kiwi.inference.base.Usage``) is what the failed attempts consumed, if known.
+    """
+
+    def __init__(self, message: str, usage: object | None = None):
+        super().__init__(message)
+        self.usage = usage
 
 
 class NotFoundError(KiwiError):

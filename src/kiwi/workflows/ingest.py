@@ -14,6 +14,7 @@ from dbos import DBOS
 from kiwi.chunking import chunk_sections
 from kiwi.contextual import CONTEXTUAL, context_windows, contextualize_chunk
 from kiwi.domain import SectionRef, build_sections, document_id
+from kiwi.errors import LLMOutputError
 from kiwi.inference.base import Usage
 from kiwi.inference.factory import get_chat_model, get_embedder
 from kiwi.parsing.eurlex import content_fingerprint
@@ -127,7 +128,14 @@ def contextualize_step(document_id: str, corpus_id: str, profile: str) -> Usage:
                 done, _ = wait(running, return_when=FIRST_COMPLETED)
                 for future in done:
                     chunk = running.pop(future)
-                    context, call_usage = future.result()
+                    try:
+                        context, call_usage = future.result()
+                    except LLMOutputError as exc:
+                        # Deterministic for this chunk: failing the step would fail it on
+                        # every resume and the profile could never complete. Index it
+                        # without a context ("" is not NULL, so it is not retried).
+                        context = ""
+                        call_usage = exc.usage if isinstance(exc.usage, Usage) else Usage()
                     with conn.transaction():
                         # "" (not NULL) when the model returns nothing: not retried forever
                         set_chunk_context(conn, chunk.id, context, language)

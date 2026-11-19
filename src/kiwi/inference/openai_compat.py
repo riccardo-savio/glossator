@@ -83,7 +83,8 @@ class OpenAIChat:
                 error = exc
         raise LLMOutputError(
             f"Model output is not valid {schema.__name__} JSON after retry: "
-            f"{content[:_SNIPPET_CHARS]!r}"
+            f"{content[:_SNIPPET_CHARS]!r}",
+            usage=usage,
         ) from error
 
     def complete_tools(

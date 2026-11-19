@@ -26,8 +26,46 @@ def test_contextual_profile_indexes_context(dbos_runtime, conn, gdpr_fixture_sou
     counts = index_counts(conn, doc_id, "contextual")
     assert counts.missing_contexts == 0 and counts.missing_embeddings == 0
     # the plain profile of the same document never gets contexts
+    again = ingest_corpus_wf("gdpr", [gdpr_fixture_source])[0]
+    assert again.context_usage.calls == 0
+    plain = conn.execute("select context from chunks where profile='plain'").fetchall()
+    assert plain and all(c is None for (c,) in plain)
     again = ingest_corpus_wf("gdpr", [gdpr_fixture_source], "contextual")[0]
     assert again.skipped and again.context_usage.calls == 0
+
+
+def test_unusable_context_output_indexes_the_chunk_without_context(
+    dbos_runtime, conn, gdpr_fixture_source, monkeypatch
+):
+    from kiwi.errors import LLMOutputError
+    from kiwi.inference.base import Usage
+    from kiwi.workflows import ingest
+
+    real = ingest.contextualize_chunk
+    bad: list[str] = []
+
+    def flaky(chat, window, chunk, language):
+        if not bad:
+            bad.append(chunk.heading)
+            raise LLMOutputError(
+                "not JSON", usage=Usage(prompt_tokens=7, completion_tokens=3, calls=2)
+            )
+        return real(chat, window, chunk, language)
+
+    monkeypatch.setattr(ingest, "contextualize_chunk", flaky)
+    upsert_corpus(conn, Corpus(id="gdpr", name="GDPR", language="it"))
+    report = ingest_corpus_wf("gdpr", [gdpr_fixture_source], "contextual")[0]
+    assert report.chunks > 1
+    empty = conn.execute(
+        "select count(*) from chunks where profile='contextual' and context = ''"
+    ).fetchone()[0]
+    assert empty == 1
+    doc_id = conn.execute("select id from documents").fetchone()[0]
+    counts = index_counts(conn, doc_id, "contextual")
+    assert counts.missing_contexts == 0 and counts.missing_embeddings == 0
+    # the failed attempts are paid for: the chunk's 2 calls and the others' 1 each
+    assert report.context_usage.calls == report.chunks + 1
+    assert report.context_usage.prompt_tokens >= 7
 
 
 def test_contextual_crash_resumes(make_database, tmp_path):
