@@ -99,7 +99,9 @@ def ingest(
     sources: Annotated[
         list[str] | None, typer.Argument(help="Sources: 'eurlex:<CELEX>' or 'file:<path>'.")
     ] = None,
-    profile: Annotated[str, typer.Option(help="Index profile.")] = "plain",
+    profile: Annotated[
+        Literal["plain", "contextual"], typer.Option(help="Index profile.")
+    ] = "plain",
     recover_only: Annotated[
         bool, typer.Option("--recover-only", help="Only finish workflows left pending.")
     ] = False,

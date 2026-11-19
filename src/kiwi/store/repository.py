@@ -225,6 +225,55 @@ def chunks_missing_embedding(
     return [row_to_chunk(r) for r in rows]
 
 
+def load_chunks(conn: psycopg.Connection, doc_id: UUID, profile: str) -> list[Chunk]:
+    rows = conn.execute(
+        f"SELECT {CHUNK_COLS} FROM chunks WHERE document_id = %s AND profile = %s "
+        "ORDER BY section_id, ordinal",
+        (doc_id, profile),
+    ).fetchall()
+    return [row_to_chunk(r) for r in rows]
+
+
+def chunks_missing_context(conn: psycopg.Connection, doc_id: UUID, profile: str) -> list[Chunk]:
+    rows = conn.execute(
+        f"SELECT {CHUNK_COLS} FROM chunks "
+        "WHERE document_id = %s AND profile = %s AND context IS NULL "
+        "ORDER BY section_id, ordinal",
+        (doc_id, profile),
+    ).fetchall()
+    return [row_to_chunk(r) for r in rows]
+
+
+def section_top_keys(conn: psycopg.Connection, doc_id: UUID) -> dict[UUID, str]:
+    """Section id -> its key up to the first '/' (the top-level section it belongs to)."""
+    rows = conn.execute(
+        "SELECT id, split_part(key, '/', 1) FROM sections WHERE document_id = %s", (doc_id,)
+    ).fetchall()
+    return dict(rows)
+
+
+def document_title(conn: psycopg.Connection, doc_id: UUID) -> str:
+    row = conn.execute("SELECT title FROM documents WHERE id = %s", (doc_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"document {doc_id} not found")
+    return row[0]
+
+
+def set_chunk_context(
+    conn: psycopg.Connection, chunk_id: UUID, context: str, language: Language
+) -> None:
+    """Store a chunk's context, refresh its BM25 field and clear its (now stale) embedding."""
+    column = "text_it" if language == "it" else "text_en"
+    row = conn.execute(f"SELECT {CHUNK_COLS} FROM chunks WHERE id = %s", (chunk_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"chunk {chunk_id} not found")
+    chunk = row_to_chunk(row).model_copy(update={"context": context})
+    conn.execute(
+        f"UPDATE chunks SET context = %s, {column} = %s, embedding = NULL WHERE id = %s",
+        (context, chunk.index_text(), chunk_id),
+    )
+
+
 def set_embeddings(conn: psycopg.Connection, items: list[tuple[UUID, list[float]]]) -> None:
     with conn.transaction(), conn.cursor() as cur:
         cur.executemany(

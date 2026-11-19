@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     embed_dim: int
     embed_batch_size: int = 64
     ingest_concurrency: int = 2
+    context_concurrency: int = 4
     chat_factory: str | None = Field(default=None, validation_alias="KIWI_CHAT_FACTORY")
     embedder_factory: str | None = Field(default=None, validation_alias="KIWI_EMBEDDER_FACTORY")
 

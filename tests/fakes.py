@@ -118,6 +118,9 @@ class CitingChat:
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
         text = "\n".join(str(m.get("content", "")) for m in messages)
+        if schema.__name__ == "ChunkContext":
+            result = schema.model_validate({"context": "fake context"})
+            return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
         match = _UUID_IN_BRACKETS.search(text)
         citations = [match.group(1)] if match else []
         result = schema.model_validate({"answer": "fake answer", "citations": citations})
@@ -166,6 +169,27 @@ class CrashingChat(CitingChat):
                 os.remove(flag)
                 os._exit(1)
         return super().complete_tools(messages, tools)
+
+
+class CrashingContextChat(CitingChat):
+    """CitingChat that logs each ``complete_json`` call and dies on the third while flagged.
+
+    Every call appends a line to ``KIWI_TEST_CHAT_LOG``; on the third, if the flag file
+    (``KIWI_TEST_CRASH_FLAG``) exists, it is deleted and the process exits.
+    """
+
+    def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
+        log = os.environ.get("KIWI_TEST_CHAT_LOG")
+        if log:
+            with open(log, "a") as f:
+                f.write("complete_json\n")
+            with open(log) as f:
+                calls = len(f.read().splitlines())
+            flag = os.environ.get("KIWI_TEST_CRASH_FLAG")
+            if calls == 3 and flag and os.path.exists(flag):
+                os.remove(flag)
+                os._exit(1)
+        return super().complete_json(messages, schema)
 
 
 class CrashingEmbedder(HashEmbedder):
@@ -220,6 +244,10 @@ def crashing_embedder_factory(settings) -> CrashingEmbedder:
 
 def crashing_chat_factory(settings) -> CrashingChat:
     return CrashingChat()
+
+
+def crashing_context_chat_factory(settings) -> CrashingContextChat:
+    return CrashingContextChat()
 
 
 def unauthorized_embedder_factory(settings):

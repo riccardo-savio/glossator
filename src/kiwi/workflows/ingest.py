@@ -4,29 +4,37 @@ Steps exchange ids, counts and ``Usage`` only; document text stays in Postgres. 
 that dies mid-ingestion is resumed by the next launch from the last completed step.
 """
 
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
+from itertools import islice
 from uuid import UUID
 
 from dbos import DBOS
 
 from kiwi.chunking import chunk_sections
+from kiwi.contextual import CONTEXTUAL, context_windows, contextualize_chunk
 from kiwi.domain import SectionRef, build_sections, document_id
 from kiwi.inference.base import Usage
-from kiwi.inference.factory import get_embedder
+from kiwi.inference.factory import get_chat_model, get_embedder
 from kiwi.parsing.eurlex import content_fingerprint, parse_eurlex
 from kiwi.parsing.references import extract_refs
 from kiwi.sources.eurlex import fetch_source
 from kiwi.store.repository import (
     IndexCounts,
     add_index_cost,
+    chunks_missing_context,
     chunks_missing_embedding,
+    document_title,
     get_corpus,
     index_counts,
+    load_chunks,
     load_raw,
     load_sections,
     replace_chunks,
     replace_sections,
     save_document,
+    section_top_keys,
+    set_chunk_context,
     set_embeddings,
 )
 from kiwi.workflows.runtime import current_settings, ingest_queue, open_connection
@@ -90,6 +98,48 @@ def chunk_step(document_id: str, corpus_id: str, profile: str) -> int:
 
 
 @DBOS.step()
+def contextualize_step(document_id: str, corpus_id: str, profile: str) -> Usage:
+    """Write a context for each chunk still missing one; each result is saved as it arrives."""
+    doc_id = UUID(document_id)
+    settings = current_settings()
+    chat = get_chat_model(settings)
+    usage = Usage()
+    with open_connection() as conn:
+        language = get_corpus(conn, corpus_id).language
+        pending = chunks_missing_context(conn, doc_id, profile)
+        if not pending:
+            return usage
+        windows = context_windows(
+            load_chunks(conn, doc_id, profile),
+            section_top_keys(conn, doc_id),
+            document_title(conn, doc_id),
+        )
+        todo = iter(pending)
+        with ThreadPoolExecutor(settings.context_concurrency) as pool:
+            # Keep at most `context_concurrency` calls in flight, so a crash loses at most
+            # that many generated-but-unsaved contexts.
+            running = {
+                pool.submit(contextualize_chunk, chat, windows[c.id], c, language): c
+                for c in islice(todo, settings.context_concurrency)
+            }
+            while running:
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in done:
+                    chunk = running.pop(future)
+                    context, call_usage = future.result()
+                    with conn.transaction():
+                        # "" (not NULL) when the model returns nothing: not retried forever
+                        set_chunk_context(conn, chunk.id, context, language)
+                        add_index_cost(conn, doc_id, profile, "context", call_usage)
+                    usage += call_usage
+                    if nxt := next(todo, None):
+                        running[
+                            pool.submit(contextualize_chunk, chat, windows[nxt.id], nxt, language)
+                        ] = nxt
+    return usage
+
+
+@DBOS.step()
 def embed_step(document_id: str, profile: str) -> Usage:
     """Embed the chunks still missing an embedding, batch by batch."""
     doc_id = UUID(document_id)
@@ -120,14 +170,25 @@ def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> I
     stored = counts_step(doc_id, profile)
     if stored.up_to_date and stored.chunks:
         # Index built from the current content: only embed what is missing (e.g. after a crash).
-        usage = embed_step(doc_id, profile) if stored.missing_embeddings else Usage()
+        missing_context = profile == CONTEXTUAL and stored.missing_contexts > 0
+        context_usage = (
+            contextualize_step(doc_id, corpus_id, profile) if missing_context else Usage()
+        )
+        # new contexts clear their chunk's embedding: re-count rather than trust `stored`
+        missing_embeddings = (
+            counts_step(doc_id, profile).missing_embeddings
+            if missing_context
+            else stored.missing_embeddings
+        )
+        usage = embed_step(doc_id, profile) if missing_embeddings else Usage()
         return IngestReport(
             doc_id,
             stored.sections,
             stored.refs,
             stored.chunks,
             usage,
-            skipped=not stored.missing_embeddings,
+            skipped=not (missing_context or missing_embeddings),
+            context_usage=context_usage,
         )
     if stored.up_to_date and stored.sections:
         # Sections are current (built for another profile): re-parsing would cascade-delete
@@ -136,8 +197,13 @@ def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> I
     else:
         sections, refs = parse_step(doc_id)
     chunks = chunk_step(doc_id, corpus_id, profile)
+    context_usage = (
+        contextualize_step(doc_id, corpus_id, profile) if profile == CONTEXTUAL else Usage()
+    )
     usage = embed_step(doc_id, profile)
-    return IngestReport(doc_id, sections, refs, chunks, usage, skipped=False)
+    return IngestReport(
+        doc_id, sections, refs, chunks, usage, skipped=False, context_usage=context_usage
+    )
 
 
 @DBOS.workflow()

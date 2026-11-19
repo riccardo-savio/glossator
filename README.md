@@ -72,6 +72,19 @@ A multi-hop question like this one is where the agent pays off: it searches for 
 classification, follows the reference to the annex, then searches for the provider's
 obligations. The agentic strategy needs a chat model with tool calling.
 
+## Contextual retrieval
+
+`kiwi ingest <corpus> <source> --profile contextual` indexes each chunk together with a
+short LLM-written context (1-2 sentences, in the corpus language) that situates it in its
+document: the model sees the chunk plus the text of its top-level section (article, recital,
+annex), capped at 2000 tokens. The context feeds both the BM25 field and the embedding.
+
+The cost is one LLM call per chunk, run `CONTEXT_CONCURRENCY` at a time. Generation is
+durable and resumable: each context is saved as soon as it arrives, and a restarted ingestion
+only generates the missing ones. Token costs are printed by `ingest` and stored per profile.
+Both profiles can coexist on the same documents; compare them on your own questions with
+`kiwi eval`.
+
 ## Inspecting runs
 
 ```bash
