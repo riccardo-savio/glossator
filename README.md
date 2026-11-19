@@ -128,7 +128,7 @@ uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
 - `--strategy` (repeatable) defaults to all four strategies, `--profile` (repeatable) to
   `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run.
 - Before anything runs, the dataset is checked against the corpora (gold sections exist,
-  each corpus has chunks for each profile).
+  each corpus has chunks for each profile) and every ask it implies is validated.
 - Each question × strategy × profile is an ordinary `ask` run (see `kiwi runs`), with the
   id `<eval>:<question>:<strategy>:<profile>`, started on the `eval` queue:
   `EVAL_CONCURRENCY` runs at a time (default 2) and at most `EVAL_RATE_LIMIT` runs started
@@ -137,7 +137,8 @@ uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   tokens, model calls, latency and DBOS overhead; for a benchmark, exact match and F1 of a
   short answer; for a reviewed set, correctness and faithfulness from an LLM judge
   (`EVAL_JUDGE_MODEL`, whose tokens are not counted in the run's cost). A failed run is
-  recorded with its error and the eval goes on.
+  recorded with its error and the eval goes on; a run whose judge call fails keeps its other
+  scores and is counted as `unjudged` in the final line.
 
 The eval itself is a durable workflow: after a crash, `kiwi runs recover` resumes it, and
 completed runs and model calls are not repeated. `--name` defaults to the dataset name plus

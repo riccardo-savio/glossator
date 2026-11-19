@@ -333,7 +333,7 @@ def eval_run(
     """Run every question with each strategy and profile as a durable eval, and score it."""
     from kiwi.eval.datasets import load_dataset, validate_dataset
     from kiwi.eval.store import count_results, save_eval_run
-    from kiwi.eval.workflow import STRATEGIES, EvalConfig, eval_wf
+    from kiwi.eval.workflow import STRATEGIES, EvalConfig, ask_requests, eval_wf
     from kiwi.store.repository import corpus_profile_chunks
 
     with clean_errors():
@@ -351,6 +351,7 @@ def eval_run(
             max_tokens=max_tokens,
         )
         # Everything that can be checked is checked before any run exists.
+        ask_requests(config, dataset.items)
         with connect(settings) as conn:
             conn.autocommit = True
             validate_dataset(conn, dataset)
@@ -374,8 +375,9 @@ def eval_run(
                 with connect(settings) as conn:
                     typer.echo(f"  scored {count_results(conn, eval_id)}/{total}", err=True)
             summary = handle.get_result()
+    unjudged = f", {summary.unjudged} unjudged" if summary.unjudged else ""
     typer.echo(
-        f"eval {eval_id}: {summary.runs} runs, {summary.failed} failed; "
+        f"eval {eval_id}: {summary.runs} runs, {summary.failed} failed{unjudged}; "
         f"see kiwi eval report {eval_id}"
     )
 

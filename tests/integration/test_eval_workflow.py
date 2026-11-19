@@ -132,3 +132,87 @@ def test_cli_runs_an_eval_and_reports_it_again_by_name(env_with_indexed_gdpr):
     assert again.returncode == 0 and summary in again.stdout
     runs = kiwi("runs", "list", "--json", env=env)
     assert runs.stdout.count('"cli1:') == 2  # no new ask run the second time
+
+
+def test_judge_failure_keeps_the_run_and_is_counted(dbos_runtime, conn, indexed_gdpr, gdpr_items):
+    items = [
+        *gdpr_items,
+        EvalItem(
+            id="nojudge",
+            corpus_id="gdpr",
+            question="UNJUDGEABLE consenso",
+            reference_answer="r",
+            gold_section_keys=["art-7"],
+        ),
+    ]
+    cfg = EvalConfig(
+        eval_id="e6", dataset="x", kind="judged", strategies=["dense"], profiles=["plain"]
+    )
+    assert eval_wf(cfg, items) == EvalSummary(eval_id="e6", runs=3, failed=0, unjudged=1)
+    (row,) = [r for r in load_results(conn, ["e6"]) if r.question_id == "nojudge"]
+    assert row.ok and row.correct is None and row.faithful is None
+    assert row.error.startswith("judge failed: LLMOutputError")
+    assert row.support_recall is not None and row.answer == "fake answer"
+
+
+def test_invalid_asks_fail_before_any_run(dbos_runtime, conn, indexed_gdpr, gdpr_items):
+    items = [
+        *gdpr_items,
+        EvalItem(
+            id="blank",
+            corpus_id="gdpr",
+            question="  ",
+            reference_answer="r",
+            gold_section_keys=["art-7"],
+        ),
+    ]
+    cfg = EvalConfig(
+        eval_id="e7", dataset="x", kind="judged", strategies=["dense"], profiles=["plain"]
+    )
+    with pytest.raises(ConfigError, match="item 'blank'"):
+        eval_wf(cfg, items)
+    assert ask_runs("e7:") == []
+
+
+def test_cli_rejects_invalid_asks_before_starting(env_with_indexed_gdpr, tmp_path):
+    bad = tmp_path / "bad.jsonl"
+    bad.write_text(
+        GDPR_ITEMS.read_text()
+        + '{"id": "blank", "corpus_id": "gdpr", "question": " ", "reference_answer": "r",'
+        ' "gold_section_keys": ["art-7"]}\n'
+    )
+    out = kiwi(
+        "eval",
+        "run",
+        f"file:{bad}",
+        "--strategy",
+        "dense",
+        "--name",
+        "bad1",
+        env=env_with_indexed_gdpr,
+    )
+    assert out.returncode == 2 and "item 'blank'" in out.stderr, out.stderr
+    assert "eval bad1" not in out.stderr  # nothing was started
+    runs = kiwi("runs", "list", "--json", env=env_with_indexed_gdpr)
+    assert '"bad1:' not in runs.stdout
+
+
+def test_cli_shows_unjudged_runs(env_with_indexed_gdpr, tmp_path):
+    items = tmp_path / "items.jsonl"
+    items.write_text(
+        GDPR_ITEMS.read_text()
+        + '{"id": "nojudge", "corpus_id": "gdpr", "question": "UNJUDGEABLE consenso",'
+        ' "reference_answer": "r", "gold_section_keys": ["art-7"]}\n'
+    )
+    out = kiwi(
+        "eval",
+        "run",
+        f"file:{items}",
+        "--strategy",
+        "dense",
+        "--name",
+        "uj1",
+        env=env_with_indexed_gdpr,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "eval uj1: 3 runs, 0 failed, 1 unjudged; see kiwi eval report uj1" in out.stdout

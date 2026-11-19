@@ -10,8 +10,9 @@ import threading
 from kiwi.errors import LLMOutputError
 from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
 
-# Marker that makes CitingChat.complete_json fail (see CitingChat).
+# Markers that make CitingChat.complete_json fail (see CitingChat).
 FAIL_ME = "FAIL_ME"
+UNJUDGEABLE = "UNJUDGEABLE"
 
 _TOKEN = re.compile(r"\w+")
 _UUID_IN_BRACKETS = re.compile(
@@ -132,6 +133,7 @@ class CitingChat:
 
     ``complete_json`` fails with ``LLMOutputError`` when a user message contains ``FAIL_ME``:
     a failure tied to the question, so it is deterministic even when runs go in parallel.
+    The judge's call alone fails the same way when the question contains ``UNJUDGEABLE``.
     """
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
@@ -147,6 +149,8 @@ class CitingChat:
             )
             return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
         if schema.__name__ == "JudgeVerdict":
+            if UNJUDGEABLE in text:
+                raise LLMOutputError("fake judge failure")
             result = schema.model_validate({"correct": True, "faithful": True, "rationale": "fake"})
             return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
         match = _UUID_IN_BRACKETS.search(text)
@@ -178,9 +182,10 @@ class CitingChat:
 class CrashingChat(CitingChat):
     """CitingChat that logs each ``complete_tools`` call and can kill the process.
 
-    Every call appends a line to the file in ``KIWI_TEST_CHAT_LOG``. Once the log holds two
-    lines and the flag file (``KIWI_TEST_CRASH_FLAG``) exists, the flag is deleted and the
-    process exits, so only the first process crashes: a restarted one runs normally.
+    Every call appends a line to the file in ``KIWI_TEST_CHAT_LOG``. Once the log holds
+    ``KIWI_TEST_CRASH_AT`` lines (default 2) and the flag file (``KIWI_TEST_CRASH_FLAG``)
+    exists, the flag is deleted and the process exits, so only the first process crashes:
+    a restarted one runs normally.
     """
 
     def complete_tools(
@@ -193,7 +198,8 @@ class CrashingChat(CitingChat):
             with open(log) as f:
                 calls = len(f.read().splitlines())
             flag = os.environ.get("KIWI_TEST_CRASH_FLAG")
-            if calls >= 2 and flag and os.path.exists(flag):
+            crash_at = int(os.environ.get("KIWI_TEST_CRASH_AT", "2"))
+            if calls >= crash_at and flag and os.path.exists(flag):
                 os.remove(flag)
                 os._exit(1)
         return super().complete_tools(messages, tools)

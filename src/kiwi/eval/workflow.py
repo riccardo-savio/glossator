@@ -7,14 +7,14 @@ an eval started again under the same id finds its recorded result. Each run is s
 counts, so it branches on inputs and step outputs alone.
 """
 
-from typing import get_args
+from typing import Literal, get_args
 
 import psycopg
 from dbos import DBOS, SetWorkflowID
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from kiwi.answer import AskResult
-from kiwi.errors import KiwiError
+from kiwi.errors import ConfigError, KiwiError
 from kiwi.eval.datasets import DatasetKind, EvalItem
 from kiwi.eval.judge import get_judge_model, judge_answer
 from kiwi.eval.metrics import dbos_overhead_ms, exact_match, f1_score, support_recall
@@ -27,6 +27,8 @@ from kiwi.workflows.runtime import current_settings, eval_queue, open_connection
 
 STRATEGIES: tuple[str, ...] = get_args(AskRequest.model_fields["strategy"].annotation)
 PROFILES = ("plain", "contextual")
+# What score_step reports for a run: succeeded, failed, or succeeded but the judge failed.
+ScoreOutcome = Literal["ok", "failed", "unjudged"]
 
 
 class EvalConfig(BaseModel):
@@ -35,9 +37,10 @@ class EvalConfig(BaseModel):
     kind: DatasetKind
     strategies: list[str]
     profiles: list[str]
-    top_k: int = 8
-    max_steps: int = 8
-    max_tokens: int = 100_000
+    # Same bounds as AskRequest: an eval cannot start with asks that would be rejected.
+    top_k: int = Field(default=8, ge=1)
+    max_steps: int = Field(default=8, ge=1, le=30)
+    max_tokens: int = Field(default=100_000, ge=1_000)
 
     @field_validator("strategies")
     @classmethod
@@ -63,11 +66,42 @@ class EvalSummary(BaseModel):
     eval_id: str
     runs: int
     failed: int
+    unjudged: int = 0
 
 
 def child_run_id(eval_id: str, question_id: str, strategy: str, profile: str) -> str:
     """Workflow id of the ask run of one question, strategy and profile of an eval."""
     return f"{eval_id}:{question_id}:{strategy}:{profile}"
+
+
+def ask_requests(
+    config: EvalConfig, items: list[EvalItem]
+) -> list[tuple[EvalItem, str, str, AskRequest]]:
+    """(item, strategy, profile, request) of every run, in order; ``ConfigError`` if one is
+    invalid. Called before anything starts, so a bad item never leaves runs half-enqueued."""
+    answer_format = "short" if config.kind == "benchmark" else "prose"
+    runs = []
+    for item in items:
+        for strategy in config.strategies:
+            for profile in config.profiles:
+                try:
+                    request = AskRequest(
+                        question=item.question,
+                        corpus_id=item.corpus_id,
+                        strategy=strategy,
+                        profile=profile,
+                        top_k=config.top_k,
+                        max_steps=config.max_steps,
+                        max_tokens=config.max_tokens,
+                        answer_format=answer_format,
+                    )
+                except ValidationError as exc:
+                    problems = "; ".join(
+                        f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in exc.errors()
+                    )
+                    raise ConfigError(f"item {item.id!r}: invalid ask: {problems}") from None
+                runs.append((item, strategy, profile, request))
+    return runs
 
 
 @DBOS.step()
@@ -92,8 +126,8 @@ def score_step(
     run_id: str,
     result: AskResult | None,
     error: str | None,
-) -> bool:
-    """Score one run and save its row; return whether the run succeeded.
+) -> ScoreOutcome:
+    """Score one run and save its row; return whether it succeeded and was judged.
 
     The judge's tokens are the cost of the evaluation, not of the run: they stay out of
     the row. A judge that fails leaves ``correct``/``faithful`` empty and notes why in
@@ -114,7 +148,9 @@ def score_step(
         if result is not None and error is None:
             row = _scored(conn, config, item, run_id, result, row)
         save_result(conn, row)
-    return row.ok
+    if not row.ok:
+        return "failed"
+    return "unjudged" if row.error is not None else "ok"
 
 
 def _scored(
@@ -165,28 +201,16 @@ def _scored(
 @DBOS.workflow()
 def eval_wf(config: EvalConfig, items: list[EvalItem]) -> EvalSummary:
     """Run every item × strategy × profile on the eval queue and score each run, in order."""
+    requests = ask_requests(config, items)  # pure: fails before anything is recorded
     start_eval_step(config)
     queue = eval_queue()
-    answer_format = "short" if config.kind == "benchmark" else "prose"
     runs = []
-    for item in items:
-        for strategy in config.strategies:
-            for profile in config.profiles:
-                run_id = child_run_id(config.eval_id, item.id, strategy, profile)
-                request = AskRequest(
-                    question=item.question,
-                    corpus_id=item.corpus_id,
-                    strategy=strategy,
-                    profile=profile,
-                    top_k=config.top_k,
-                    max_steps=config.max_steps,
-                    max_tokens=config.max_tokens,
-                    answer_format=answer_format,
-                )
-                with SetWorkflowID(run_id):
-                    handle = queue.enqueue(ask_wf, request)
-                runs.append((item, strategy, profile, run_id, handle))
-    failed = 0
+    for item, strategy, profile, request in requests:
+        run_id = child_run_id(config.eval_id, item.id, strategy, profile)
+        with SetWorkflowID(run_id):
+            handle = queue.enqueue(ask_wf, request)
+        runs.append((item, strategy, profile, run_id, handle))
+    outcomes: list[ScoreOutcome] = []
     for item, strategy, profile, run_id, handle in runs:
         result: AskResult | None = None
         error: str | None = None
@@ -195,6 +219,10 @@ def eval_wf(config: EvalConfig, items: list[EvalItem]) -> EvalSummary:
             result = handle.get_result()
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
-        if not score_step(config, item, strategy, profile, run_id, result, error):
-            failed += 1
-    return EvalSummary(eval_id=config.eval_id, runs=len(runs), failed=failed)
+        outcomes.append(score_step(config, item, strategy, profile, run_id, result, error))
+    return EvalSummary(
+        eval_id=config.eval_id,
+        runs=len(runs),
+        failed=outcomes.count("failed"),
+        unjudged=outcomes.count("unjudged"),
+    )

@@ -24,6 +24,9 @@ def test_all_four_strategies_are_known():
         ("strategies", ["bm25"], "unknown strategy 'bm25'"),
         ("profiles", ["fancy"], "unknown profile 'fancy'"),
         ("strategies", [], "at least one strategy"),
+        ("max_steps", 50, "max_steps"),
+        ("top_k", 0, "top_k"),
+        ("max_tokens", 10, "max_tokens"),
     ],
 )
 def test_unknown_or_missing_choices_are_rejected(field, value, message):
