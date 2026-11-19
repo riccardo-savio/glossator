@@ -60,5 +60,7 @@ def test_hybrid_rerank_retrieves_candidate_pool(conn, indexed_gdpr):
         HashEmbedder(8),
     )
     total = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+    assert total > 8  # more chunks than the default top_k: the extra candidates really come back
     assert len(chunks) == min(RERANK_CANDIDATES, total)
+    assert len(chunks) > 8
     assert usage.calls == 1

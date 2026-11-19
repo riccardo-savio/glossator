@@ -1,9 +1,10 @@
 import pytest
-from tests.fakes import HashEmbedder, set_chat_override
+from tests.fakes import HashEmbedder, OverlapReranker, set_chat_override
 
 from kiwi.answer import NO_CONTEXT_ANSWER
 from kiwi.domain import Corpus
 from kiwi.errors import LLMOutputError, NotFoundError
+from kiwi.inference.rerank import rerank_chunks
 from kiwi.strategies.base import AskRequest, get_strategy
 from kiwi.workflows.ask import ask_wf
 
@@ -61,7 +62,9 @@ def test_ask_llm_output_error_propagates(dbos_runtime, conn, indexed_gdpr, scrip
         ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr"))
 
 
-def test_hybrid_rerank_returns_top_k_in_reranker_order(dbos_runtime, indexed_gdpr, scripted_chat):
+def test_hybrid_rerank_returns_top_k_in_reranker_order(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat
+):
     from dbos import DBOS
 
     from kiwi.runs import get_run
@@ -71,8 +74,16 @@ def test_hybrid_rerank_returns_top_k_in_reranker_order(dbos_runtime, indexed_gdp
     result = ask_wf(req)
     assert len(result.retrieved) == 3
     assert set(result.timings_ms) == {"retrieve", "rerank", "generate"}
+    # order and scores come from the reranker, not from the hybrid RRF ranking
+    candidates, _ = get_strategy("hybrid+rerank").retrieve(
+        conn, req, Corpus(id="gdpr", name="gdpr", language="it"), HashEmbedder(8)
+    )
+    expected = rerank_chunks(OverlapReranker(), QUESTION, candidates, 3)
+    assert result.retrieved == [(str(sc.chunk.id), sc.score) for sc in expected]
     scores = [s for _, s in result.retrieved]
     assert scores == sorted(scores, reverse=True)
+    plain_top = [str(sc.chunk.id) for sc in candidates[:3]]
+    assert [i for i, _ in result.retrieved] != plain_top
     run = get_run(DBOS, result.run_id)
     assert [s.name for s in run.steps] == [
         "corpus_step",
