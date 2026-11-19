@@ -155,6 +155,10 @@ def ask(
         Literal["hybrid", "hybrid+rerank", "dense", "agentic"],
         typer.Option(help="Retrieval strategy."),
     ] = "hybrid",
+    profile: Annotated[
+        Literal["plain", "contextual"],
+        typer.Option(help="Index profile to search."),
+    ] = "plain",
     top_k: Annotated[int, typer.Option(min=1, help="Chunks to retrieve.")] = 8,
     max_steps: Annotated[
         int, typer.Option(min=1, max=30, help="Agentic: maximum model turns.")
@@ -170,6 +174,7 @@ def ask(
             question=question,
             corpus_id=corpus_id,
             strategy=strategy,
+            profile=profile,
             top_k=top_k,
             max_steps=max_steps,
             max_tokens=max_tokens,
@@ -331,10 +336,10 @@ def eval_run(
     ] = 100_000,
 ) -> None:
     """Run every question with each strategy and profile as a durable eval, and score it."""
-    from kiwi.eval.datasets import load_dataset, validate_dataset
+    from kiwi.eval.datasets import items_digest, load_dataset, validate_dataset
     from kiwi.eval.store import count_results, save_eval_run
     from kiwi.eval.workflow import STRATEGIES, EvalConfig, ask_requests, eval_wf
-    from kiwi.store.repository import corpus_profile_chunks
+    from kiwi.store.repository import corpus_profile_chunks, corpus_profile_incomplete
 
     with clean_errors():
         settings = get_settings()
@@ -349,6 +354,7 @@ def eval_run(
             top_k=top_k,
             max_steps=max_steps,
             max_tokens=max_tokens,
+            items_sha256=items_digest(dataset.items),
         )
         # Everything that can be checked is checked before any run exists.
         ask_requests(config, dataset.items)
@@ -362,6 +368,12 @@ def eval_run(
                             f"corpus {corpus!r} has no chunks for profile {profile!r}: "
                             f"run kiwi ingest {corpus} <sources> --profile {profile}"
                         )
+                    if corpus_profile_incomplete(conn, corpus, profile):
+                        raise ConfigError(
+                            f"corpus {corpus!r} is only partly indexed for profile {profile!r} "
+                            "(chunks without an embedding or context): finish it with "
+                            f"kiwi ingest --recover-only, or ingest again with --profile {profile}"
+                        )
             save_eval_run(
                 conn, eval_id, config.dataset, config.kind, config.model_dump(exclude={"eval_id"})
             )
@@ -370,6 +382,7 @@ def eval_run(
             with SetWorkflowID(eval_id):
                 handle = DBOS.start_workflow(eval_wf, config, dataset.items)
             typer.echo(f"eval {eval_id}", err=True)
+            _ensure_resumable(eval_id, handle.get_status())
             while handle.get_status().status not in TERMINAL:
                 time.sleep(EVAL_POLL_S)
                 with connect(settings) as conn:
@@ -380,6 +393,19 @@ def eval_run(
         f"eval {eval_id}: {summary.runs} runs, {summary.failed} failed{unjudged}; "
         f"see kiwi eval report {eval_id}"
     )
+
+
+def _ensure_resumable(eval_id: str, status) -> None:
+    """Refuse to wait for an unfinished eval that another kiwi version started.
+
+    ``runs recover`` only resumes workflows of the current version, so nothing would ever
+    finish it and the wait would never end.
+    """
+    if status.status not in TERMINAL and status.app_version != DBOS.application_version:
+        raise ConfigError(
+            f"eval {eval_id} was started by another kiwi version and cannot be resumed; "
+            "use a new --name"
+        )
 
 
 @eval_app.command("report")
