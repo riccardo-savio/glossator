@@ -1,0 +1,2 @@
+{"id": "gdpr-001", "corpus_id": "gdpr", "question": "Quando il trattamento dei dati personali e lecito?", "reference_answer": "Quando ricorre almeno una delle basi giuridiche elencate nell'articolo 6.", "gold_section_keys": ["art-6"], "tags": ["single"]}
+{"id": "gdpr-002", "corpus_id": "gdpr", "question": "Come deve essere prestato il consenso?", "reference_answer": "Il consenso deve poter essere dimostrato dal titolare e distinguibile da altre questioni.", "gold_section_keys": ["art-7"], "tags": ["single"]}

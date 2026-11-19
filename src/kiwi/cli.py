@@ -3,6 +3,7 @@
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated, Literal
 
 import psycopg
@@ -35,6 +36,8 @@ app.add_typer(db_app, name="db")
 runs_app = typer.Typer(no_args_is_help=True, help="Inspect and recover runs.")
 app.add_typer(corpus_app, name="corpus")
 app.add_typer(runs_app, name="runs")
+eval_app = typer.Typer(no_args_is_help=True, help="Evaluation datasets and runs.")
+app.add_typer(eval_app, name="eval")
 
 
 @app.callback()
@@ -262,6 +265,28 @@ def runs_recover() -> None:
     with clean_errors():
         with dbos_session(get_settings()):
             _recover()
+
+
+@eval_app.command("draft")
+def eval_draft(
+    corpus_id: Annotated[str, typer.Argument(help="Corpus to draft questions from.")],
+    n: Annotated[int, typer.Option(min=1, help="Number of questions.")] = 30,
+    seed: Annotated[int, typer.Option(help="Seed of the random choice of sections.")] = 0,
+    out: Annotated[Path, typer.Option(help="JSONL file to write.")] = Path("draft.jsonl"),
+) -> None:
+    """Draft candidate evaluation questions with the LLM; review each one by hand."""
+    from kiwi.eval.draft import draft_questions
+    from kiwi.inference.factory import get_chat_model
+
+    with clean_errors():
+        settings = get_settings()
+        with connect(settings) as conn:
+            items = draft_questions(
+                conn, get_chat_model(settings), get_corpus(conn, corpus_id), n, seed
+            )
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("".join(i.model_dump_json() + "\n" for i in items), encoding="utf-8")
+    typer.echo(f"wrote {len(items)} draft questions to {out}: review each one before using it")
 
 
 @app.command()

@@ -45,6 +45,7 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = ["--import-mode=importlib"]
 markers = ["integration: tests that need Docker (ParadeDB via testcontainers)"]
 
 [tool.ruff]

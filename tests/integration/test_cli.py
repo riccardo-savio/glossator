@@ -129,3 +129,14 @@ def test_cli_missing_env_is_clean_error(cli_env):
     env = {k: v for k, v in cli_env.items() if k != "LLM_MODEL"}
     r = run(["db", "init"], env, check=False)
     assert r.returncode == 2 and "Traceback" not in r.stderr
+
+
+def test_cli_eval_draft_writes_jsonl(cli_env, tmp_path):
+    run(["db", "init"], cli_env)
+    run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], cli_env)
+    run(["ingest", "gdpr", GDPR_FILE_SOURCE], cli_env)
+    out = tmp_path / "sub" / "draft.jsonl"
+    r = run(["eval", "draft", "gdpr", "--n", "2", "--out", str(out)], cli_env)
+    assert f"wrote 2 draft questions to {out}: review each one" in r.stdout
+    lines = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [i["id"] for i in lines] == ["gdpr-000", "gdpr-001"]

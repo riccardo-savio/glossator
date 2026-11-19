@@ -46,6 +46,13 @@ questions of HotpotQA (distractor, validation) as one document of Wikipedia pass
 `KIWI_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
 path the error message shows.
 
+To write evaluation questions for a legal corpus, let the LLM draft candidates and review
+each one by hand (the draft is a starting point, not ground truth):
+`kiwi eval draft gdpr --n 30 --seed 0 --out draft.jsonl`. Each JSONL line is an item with
+`id`, `corpus_id`, `question`, `reference_answer`, `gold_section_keys` (e.g. `["art-6"]`;
+a gold key also matches its paragraphs and points) and `tags`. About half the drafts need
+two articles linked by a cross-reference.
+
 Cross-reference extraction and chunk headings ("Considerando", "paragrafo") currently
 support Italian EUR-Lex texts only, so use `--lang it`. Ask questions in the corpus
 language: BM25 uses the corpus language's stemmer.
