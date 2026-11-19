@@ -21,7 +21,8 @@ from kiwi.answer import (
 )
 from kiwi.domain import Corpus, ScoredChunk
 from kiwi.inference.base import Usage
-from kiwi.inference.factory import get_chat_model, get_embedder
+from kiwi.inference.factory import get_chat_model, get_embedder, get_reranker
+from kiwi.inference.rerank import rerank_chunks
 from kiwi.store.repository import get_corpus
 from kiwi.strategies.base import AskRequest, get_strategy
 from kiwi.workflows.agentic import run_agentic
@@ -51,6 +52,17 @@ def retrieve_step(req: AskRequest) -> tuple[list[ScoredChunk], Usage, float]:
 
 
 @DBOS.step()
+def rerank_step(
+    question: str, chunks: list[ScoredChunk], k: int
+) -> tuple[list[ScoredChunk], float]:
+    """Rerank the candidates with the cross-encoder; return (top-k reordered, latency in ms)."""
+    reranker = get_reranker(current_settings())
+    start = time.perf_counter()
+    ranked = rerank_chunks(reranker, question, chunks, k)
+    return ranked, (time.perf_counter() - start) * 1000
+
+
+@DBOS.step()
 def generate_step(question: str, chunks: list[ScoredChunk]) -> tuple[RawAnswer, Usage, float]:
     """Ask the chat model for a cited answer; return (raw answer, usage, latency in ms)."""
     chat = get_chat_model(current_settings())
@@ -66,6 +78,10 @@ def ask_wf(req: AskRequest) -> AskResult:
     if req.strategy == "agentic":
         return run_agentic(req, corpus, run_id)
     chunks, usage, retrieve_ms = retrieve_step(req)
+    timings = {"retrieve": retrieve_ms}
+    if req.strategy == "hybrid+rerank" and chunks:
+        chunks, rerank_ms = rerank_step(req.question, chunks, req.top_k)
+        timings["rerank"] = rerank_ms
     retrieved = [(str(sc.chunk.id), sc.score) for sc in chunks]
     if not chunks:
         return AskResult(
@@ -75,7 +91,7 @@ def ask_wf(req: AskRequest) -> AskResult:
             dropped_citations=[],
             retrieved=retrieved,
             usage=usage,
-            timings_ms={"retrieve": retrieve_ms},
+            timings_ms=timings,
         )
     raw, gen_usage, generate_ms = generate_step(req.question, chunks)
     citations, dropped = validate_citations(raw, chunks)
@@ -86,5 +102,5 @@ def ask_wf(req: AskRequest) -> AskResult:
         dropped_citations=dropped,
         retrieved=retrieved,
         usage=usage + gen_usage,
-        timings_ms={"retrieve": retrieve_ms, "generate": generate_ms},
+        timings_ms={**timings, "generate": generate_ms},
     )

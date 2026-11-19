@@ -59,3 +59,30 @@ def test_ask_llm_output_error_propagates(dbos_runtime, conn, indexed_gdpr, scrip
     set_chat_override(BrokenChat())
     with pytest.raises(LLMOutputError):
         ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr"))
+
+
+def test_hybrid_rerank_returns_top_k_in_reranker_order(dbos_runtime, indexed_gdpr, scripted_chat):
+    from dbos import DBOS
+
+    from kiwi.runs import get_run
+
+    scripted_chat.responses = [{"answer": "ok", "citations": []}]
+    req = AskRequest(question=QUESTION, corpus_id="gdpr", strategy="hybrid+rerank", top_k=3)
+    result = ask_wf(req)
+    assert len(result.retrieved) == 3
+    assert set(result.timings_ms) == {"retrieve", "rerank", "generate"}
+    scores = [s for _, s in result.retrieved]
+    assert scores == sorted(scores, reverse=True)
+    run = get_run(DBOS, result.run_id)
+    assert [s.name for s in run.steps] == [
+        "corpus_step",
+        "retrieve_step",
+        "rerank_step",
+        "generate_step",
+    ]
+    assert run.steps[2].summary == "reranked to 3 chunks"
+
+
+def test_hybrid_rerank_on_empty_corpus_skips_rerank(dbos_runtime, empty_corpus_it, scripted_chat):
+    r = ask_wf(AskRequest(question="x", corpus_id="vuoto", strategy="hybrid+rerank"))
+    assert r.answer == NO_CONTEXT_ANSWER["it"] and "rerank" not in r.timings_ms

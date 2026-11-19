@@ -48,3 +48,17 @@ def test_ask_request_validation():
         AskRequest(question="x", corpus_id="gdpr", top_k=0)
     with pytest.raises(ValidationError):
         AskRequest(question="   ", corpus_id="gdpr")
+
+
+def test_hybrid_rerank_retrieves_candidate_pool(conn, indexed_gdpr):
+    from kiwi.strategies.simple import RERANK_CANDIDATES
+
+    chunks, usage = get_strategy("hybrid+rerank").retrieve(
+        conn,
+        AskRequest(question="trattamento dati", corpus_id="gdpr", strategy="hybrid+rerank"),
+        GDPR,
+        HashEmbedder(8),
+    )
+    total = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+    assert len(chunks) == min(RERANK_CANDIDATES, total)
+    assert usage.calls == 1

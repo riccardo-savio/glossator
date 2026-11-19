@@ -126,6 +126,15 @@ def _describe(name: str, output: Any) -> tuple[str, bool, Usage | None, float | 
                 ms,
                 {"chunks": _chunk_rows(chunks)},
             )
+        case "rerank_step":
+            chunks, ms = output
+            return (
+                f"reranked to {len(chunks)} chunks",
+                True,
+                None,
+                ms,
+                {"chunks": _chunk_rows(chunks)},
+            )
         case "generate_step" | "finalize_step":
             raw, usage, ms = output
             return (

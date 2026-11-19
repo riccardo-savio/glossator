@@ -13,7 +13,7 @@ from kiwi.inference.base import Embedder, Usage
 class AskRequest(BaseModel):
     question: str
     corpus_id: str
-    strategy: Literal["dense", "hybrid", "agentic"] = "hybrid"
+    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic"] = "hybrid"
     profile: str = "plain"
     top_k: int = Field(default=8, ge=1)
     max_steps: int = Field(default=8, ge=1, le=30)
@@ -37,10 +37,10 @@ class RetrievalStrategy(Protocol):
 
 def get_strategy(name: str) -> RetrievalStrategy:
     """Return the strategy registered under ``name``; ``ConfigError`` if unknown."""
-    from kiwi.strategies.simple import DenseStrategy, HybridStrategy
+    from kiwi.strategies.simple import DenseStrategy, HybridRerankStrategy, HybridStrategy
 
     registry: dict[str, RetrievalStrategy] = {
-        s.name: s for s in (DenseStrategy(), HybridStrategy())
+        s.name: s for s in (DenseStrategy(), HybridStrategy(), HybridRerankStrategy())
     }
     try:
         return registry[name]

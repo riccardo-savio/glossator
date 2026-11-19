@@ -145,7 +145,8 @@ def ask(
     corpus_id: Annotated[str, typer.Argument(help="Corpus to query.")],
     question: Annotated[str, typer.Argument(help="The question.")],
     strategy: Annotated[
-        Literal["hybrid", "dense", "agentic"], typer.Option(help="Retrieval strategy.")
+        Literal["hybrid", "hybrid+rerank", "dense", "agentic"],
+        typer.Option(help="Retrieval strategy."),
     ] = "hybrid",
     top_k: Annotated[int, typer.Option(min=1, help="Chunks to retrieve.")] = 8,
     max_steps: Annotated[

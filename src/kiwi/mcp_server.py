@@ -76,13 +76,14 @@ def build_mcp(settings: Settings) -> FastMCP:
     def ask(
         corpus_id: str,
         question: str,
-        strategy: Literal["hybrid", "dense", "agentic"] = "hybrid",
+        strategy: Literal["hybrid", "hybrid+rerank", "dense", "agentic"] = "hybrid",
         max_steps: Annotated[int, Field(ge=1, le=30)] = 8,
     ) -> dict[str, Any]:
         """Answer a question from a corpus, with citations verified against the sources.
 
         Use list_corpora to get valid corpus ids. Strategy hybrid (default) or dense is a
-        single retrieve-then-answer pass; choose agentic for questions that need several
+        single retrieve-then-answer pass; hybrid+rerank adds a cross-encoder reranking of
+        a wider candidate pool for better precision; choose agentic for questions that need several
         articles or cross-references, where the model searches and reads iteratively
         (max_steps caps its turns).
         """

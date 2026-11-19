@@ -32,7 +32,7 @@ uv run kiwi ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --j
 `kiwi ask` prints the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
-Options: `--strategy hybrid|dense|agentic`, `--top-k N`, `--max-steps N`, `--max-tokens N`.
+Options: `--strategy hybrid|hybrid+rerank|dense|agentic`, `--top-k N`, `--max-steps N`, `--max-tokens N`.
 Every ask is a durable run: `kiwi ask` prints `run <run_id>` and one line per completed step
 on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 
@@ -84,6 +84,20 @@ durable and resumable: each context is saved as soon as it arrives, and a restar
 only generates the missing ones. Token costs are printed by `ingest` and stored per profile.
 Both profiles can coexist on the same documents; compare them on your own questions with
 `kiwi eval`.
+
+## Reranking
+
+`--strategy hybrid+rerank` retrieves the 30 best hybrid candidates (or `--top-k` if larger),
+then a cross-encoder reranker re-scores them against the question and keeps the top `--top-k`
+for the answer. Reranking is its own checkpointed step in the run (`rerank_step`), reported
+as `rerank` in the timings; an empty retrieval skips it.
+
+- **Local model (default, `RERANK_PROVIDER=local`).** Runs on your machine through
+  `fastembed`; the model is downloaded on first use. The default,
+  `jinaai/jina-reranker-v2-base-multilingual`, is licensed CC-BY-NC-4.0 (non-commercial): set
+  `RERANK_MODEL` to another model supported by fastembed if that does not fit your use.
+- **Remote endpoint (`RERANK_PROVIDER=remote`).** Any service exposing a `/rerank`-compatible
+  API (Jina/Cohere style); set `RERANK_BASE_URL`, `RERANK_MODEL` and `RERANK_API_KEY`.
 
 ## Inspecting runs
 

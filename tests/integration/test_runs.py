@@ -99,3 +99,10 @@ def test_follow_run_streams_while_pending(dbos_runtime, indexed_gdpr, scripted_c
             assert get_run(DBOS, handle.workflow_id).status == "PENDING"
             scripted_chat.gate.set()
     assert seen == ["corpus_step", "capabilities_step", "agent_turn_step"]
+
+
+def test_get_run_describes_rerank_step(dbos_runtime, indexed_gdpr):
+    r = ask_wf(AskRequest(question="consenso", corpus_id="gdpr", strategy="hybrid+rerank", top_k=2))
+    step = next(s for s in get_run(DBOS, r.run_id).steps if s.name == "rerank_step")
+    assert step.summary == "reranked to 2 chunks" and step.latency_ms is not None
+    assert len(step.detail["chunks"]) == 2
