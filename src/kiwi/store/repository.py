@@ -330,3 +330,22 @@ def corpus_index_costs(conn: psycopg.Connection, corpus_id: str) -> dict[str, di
     for profile, kind, prompt, completion, calls in rows:
         costs.setdefault(profile, {})[kind] = Usage(int(prompt), int(completion), int(calls))
     return costs
+
+
+def corpus_profile_chunks(conn: psycopg.Connection, corpus_id: str, profile: str) -> int:
+    """Number of chunks a corpus has under an index profile."""
+    row = conn.execute(
+        "SELECT count(*) FROM chunks WHERE corpus_id = %s AND profile = %s", (corpus_id, profile)
+    ).fetchone()
+    return int(row[0])
+
+
+def chunks_by_ids(conn: psycopg.Connection, ids: list[str]) -> list[Chunk]:
+    """The chunks with these ids, in the order given; unknown ids are skipped."""
+    if not ids:
+        return []
+    rows = conn.execute(
+        f"SELECT {CHUNK_COLS} FROM chunks WHERE id = ANY(%s::uuid[])", (ids,)
+    ).fetchall()
+    found = {str(r[0]): row_to_chunk(r) for r in rows}
+    return [found[i] for i in ids if i in found]

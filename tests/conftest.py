@@ -13,7 +13,7 @@ from kiwi.db.migrate import migrate
 PARADEDB_IMAGE = "paradedb/paradedb:0.26.8-pg18"
 TEST_EMBED_DIM = 8
 FIXTURES = Path(__file__).parent / "fixtures" / "eurlex"
-DOMAIN_TABLES = "section_refs, chunks, sections, documents, corpora"
+DOMAIN_TABLES = "eval_runs, section_refs, chunks, sections, documents, corpora"
 
 
 @pytest.fixture(scope="session")
@@ -181,3 +181,28 @@ def empty_corpus_it(conn):
     from kiwi.store.repository import upsert_corpus
 
     upsert_corpus(conn, Corpus(id="vuoto", name="Vuoto", language="it"))
+
+
+@pytest.fixture
+def env_with_indexed_gdpr(make_database):
+    """Environment for ``kiwi`` subprocesses on a database of their own, with 'gdpr' ingested.
+
+    The in-process ``dbos_runtime`` never sees that database, so it cannot race the
+    subprocesses to recover their workflows.
+    """
+    import os
+
+    from tests.fakes import fake_env
+    from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, kiwi
+
+    from kiwi.domain import Corpus
+    from kiwi.store.repository import upsert_corpus
+
+    url = make_database()
+    with psycopg.connect(url, autocommit=True) as c:
+        migrate(c, embed_dim=TEST_EMBED_DIM)
+        upsert_corpus(c, Corpus(id="gdpr", name="GDPR", language="it"))
+    env = {**os.environ, **fake_env(url), "PYTHONPATH": str(REPO_ROOT)}
+    p = kiwi("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
+    assert p.returncode == 0, p.stdout + p.stderr
+    return env

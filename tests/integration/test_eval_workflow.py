@@ -1,0 +1,134 @@
+"""The durable evaluation workflow: one ask run per question × strategy × profile, scored."""
+
+from pathlib import Path
+
+import pytest
+from dbos import DBOS, SetWorkflowID
+from tests.helpers import GDPR_ITEMS, kiwi
+
+from kiwi.errors import ConfigError
+from kiwi.eval.datasets import EvalItem, load_dataset
+from kiwi.eval.store import count_results, list_evals, load_results, save_eval_run
+from kiwi.eval.workflow import EvalConfig, EvalSummary, child_run_id, eval_wf
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+def gdpr_items():
+    return load_dataset(f"file:{GDPR_ITEMS}", None, Path(".")).items
+
+
+def ask_runs(prefix: str) -> list:
+    return DBOS.list_workflows(
+        workflow_id_prefix=prefix, name="ask_wf", load_input=False, load_output=False
+    )
+
+
+def test_eval_scores_every_question_strategy_pair(dbos_runtime, conn, indexed_gdpr):
+    ds = load_dataset(f"file:{GDPR_ITEMS}", None, Path("."))
+    cfg = EvalConfig(
+        eval_id="e1",
+        dataset=ds.name,
+        kind=ds.kind,
+        strategies=["dense", "hybrid+rerank"],
+        profiles=["plain"],
+    )
+    summary = eval_wf(cfg, ds.items)
+    assert summary == EvalSummary(eval_id="e1", runs=4, failed=0)
+    rows = load_results(conn, ["e1"])
+    assert len(rows) == 4 and all(
+        r.ok and r.correct is True and r.exact_match is None for r in rows
+    )
+    assert all(
+        r.overhead_ms >= 0 and r.run_id == child_run_id("e1", r.question_id, r.strategy, "plain")
+        for r in rows
+    )
+    assert {(r.question_id, r.strategy) for r in rows} == {
+        (q, s) for q in ("gdpr-001", "gdpr-002") for s in ("dense", "hybrid+rerank")
+    }
+    for r in rows:
+        assert r.error is None and r.answer == "fake answer" and r.faithful is True
+        assert 0 <= r.support_recall <= 1 and r.chunks_seen > 0 and r.citations == 1
+        assert r.llm_calls > 0 and r.prompt_tokens > 0 and r.latency_ms > 0
+        assert r.corpus_id == "gdpr" and r.tags == ["single"] and r.f1 is None
+    assert count_results(conn, "e1") == 4
+    assert ("e1", ds.name, 4) in [(i, d, n) for i, d, _, n in list_evals(conn)]
+
+
+def test_benchmark_scores_answers_without_the_judge(dbos_runtime, conn, indexed_gdpr, gdpr_items):
+    cfg = EvalConfig(
+        eval_id="e4", dataset="x", kind="benchmark", strategies=["dense"], profiles=["plain"]
+    )
+    assert eval_wf(cfg, gdpr_items) == EvalSummary(eval_id="e4", runs=2, failed=0)
+    rows = load_results(conn, ["e4"])
+    assert all(r.exact_match == 0.0 and r.f1 is not None for r in rows)
+    assert all(r.correct is None and r.faithful is None for r in rows)
+    # the ask runs were asked for a short answer
+    (status,) = DBOS.list_workflows(workflow_ids=[child_run_id("e4", "gdpr-001", "dense", "plain")])
+    assert status.input["args"][0].answer_format == "short"
+
+
+def test_same_name_reuses_runs(dbos_runtime, conn, indexed_gdpr, gdpr_items):
+    cfg = EvalConfig(
+        eval_id="e2", dataset="x", kind="judged", strategies=["dense"], profiles=["plain"]
+    )
+    with SetWorkflowID("e2"):
+        first = eval_wf(cfg, gdpr_items)
+    with SetWorkflowID("e2"):
+        second = eval_wf(cfg, gdpr_items)
+    assert first == second == EvalSummary(eval_id="e2", runs=2, failed=0)
+    assert len(ask_runs("e2:")) == 2
+    assert count_results(conn, "e2") == 2
+
+
+def test_same_name_different_config_is_rejected(dbos_runtime, conn):
+    save_eval_run(conn, "e5", "x", "judged", {"strategies": ["dense"]})
+    save_eval_run(conn, "e5", "x", "judged", {"strategies": ["dense"]})  # same: no-op
+    with pytest.raises(ConfigError, match="already exists with a different configuration"):
+        save_eval_run(conn, "e5", "x", "judged", {"strategies": ["hybrid"]})
+
+
+def test_failed_ask_is_recorded_and_eval_continues(dbos_runtime, conn, indexed_gdpr, gdpr_items):
+    items = [
+        *gdpr_items,
+        EvalItem(
+            id="boom",
+            corpus_id="gdpr",
+            question="FAIL_ME consenso",
+            reference_answer="r",
+            gold_section_keys=["art-7"],
+        ),
+    ]
+    summary = eval_wf(
+        EvalConfig(
+            eval_id="e3", dataset="x", kind="judged", strategies=["dense"], profiles=["plain"]
+        ),
+        items,
+    )
+    assert summary == EvalSummary(eval_id="e3", runs=3, failed=1)
+    (failed,) = [r for r in load_results(conn, ["e3"]) if not r.ok]
+    assert failed.question_id == "boom" and "LLMOutputError" in failed.error
+    assert failed.support_recall is None and failed.answer is None and failed.overhead_ms is None
+    assert failed.run_id == child_run_id("e3", "boom", "dense", "plain")
+
+
+def test_cli_rejects_missing_profile(env_with_indexed_gdpr):
+    out = kiwi(
+        "eval", "run", f"file:{GDPR_ITEMS}", "--profile", "contextual", env=env_with_indexed_gdpr
+    )
+    assert out.returncode == 2 and "no chunks for profile 'contextual'" in out.stderr
+
+
+def test_cli_runs_an_eval_and_reports_it_again_by_name(env_with_indexed_gdpr):
+    env = env_with_indexed_gdpr
+    args = ("eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "dense", "--name", "cli1")
+    first = kiwi(*args, env=env)
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "eval cli1" in first.stderr
+    summary = "eval cli1: 2 runs, 0 failed; see kiwi eval report cli1"
+    assert summary in first.stdout
+    again = kiwi(*args, env=env)
+    assert again.returncode == 0 and summary in again.stdout
+    runs = kiwi("runs", "list", "--json", env=env)
+    assert runs.stdout.count('"cli1:') == 2  # no new ask run the second time

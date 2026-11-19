@@ -6,33 +6,18 @@ sees these workflows, so it cannot race to recover them.
 """
 
 import os
-import subprocess
 import time
-from pathlib import Path
 
 import psycopg
 import pytest
 from tests.fakes import fake_env
+from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, kiwi
 
 from kiwi.db.migrate import migrate
 from kiwi.domain import Corpus
 from kiwi.store.repository import upsert_corpus
 
 pytestmark = pytest.mark.integration
-
-REPO_ROOT = Path(__file__).parents[2]
-GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_excerpt.html'}"
-
-
-def kiwi(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["uv", "run", "--no-sync", "kiwi", *args],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
 
 
 def step_runs(conn, step: str) -> list[int]:

@@ -1,10 +1,9 @@
 import os
-import subprocess
-from pathlib import Path
 
 import psycopg
 import pytest
 from tests.fakes import fake_env
+from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, kiwi
 
 from kiwi.db.migrate import migrate
 from kiwi.domain import Corpus
@@ -12,9 +11,6 @@ from kiwi.store.repository import corpus_index_costs, index_counts, upsert_corpu
 from kiwi.workflows.ingest import ingest_corpus_wf
 
 pytestmark = pytest.mark.integration
-
-REPO_ROOT = Path(__file__).parents[2]
-GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_excerpt.html'}"
 
 
 def test_contextual_profile_indexes_context(dbos_runtime, conn, gdpr_fixture_source):
@@ -32,17 +28,6 @@ def test_contextual_profile_indexes_context(dbos_runtime, conn, gdpr_fixture_sou
     # the plain profile of the same document never gets contexts
     again = ingest_corpus_wf("gdpr", [gdpr_fixture_source], "contextual")[0]
     assert again.skipped and again.context_usage.calls == 0
-
-
-def kiwi(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["uv", "run", "--no-sync", "kiwi", *args],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
 
 
 def test_contextual_crash_resumes(make_database, tmp_path):

@@ -1,14 +1,17 @@
 """kiwi command line."""
 
 import json
+import re
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
 import psycopg
 import typer
-from dbos import DBOS
+from dbos import DBOS, SetWorkflowID
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.exc import ProgrammingError
 
@@ -16,8 +19,8 @@ from kiwi.config import get_settings
 from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
 from kiwi.domain import Corpus
-from kiwi.errors import KiwiError, NotFoundError
-from kiwi.runs import RunStep, follow_run, get_run, list_runs, open_client
+from kiwi.errors import ConfigError, KiwiError, NotFoundError
+from kiwi.runs import TERMINAL, RunStep, follow_run, get_run, list_runs, open_client
 from kiwi.store.repository import get_corpus, upsert_corpus
 from kiwi.strategies.base import AskRequest
 from kiwi.workflows.ask import AskResult, ask_wf
@@ -287,6 +290,94 @@ def eval_draft(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text("".join(i.model_dump_json() + "\n" for i in items), encoding="utf-8")
     typer.echo(f"wrote {len(items)} draft questions to {out}: review each one before using it")
+
+
+EVAL_POLL_S = 2.0
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "eval"
+
+
+@eval_app.command("run")
+def eval_run(
+    dataset_spec: Annotated[
+        str, typer.Argument(metavar="DATASET", help="'hotpotqa:<n>' or 'file:<path>' (JSONL).")
+    ],
+    corpus_id: Annotated[
+        str | None,
+        typer.Option("--corpus", help="Corpus of the questions (required for hotpotqa)."),
+    ] = None,
+    strategies: Annotated[
+        list[str] | None,
+        typer.Option("--strategy", help="Strategy to evaluate (repeatable; default: all four)."),
+    ] = None,
+    profiles: Annotated[
+        list[str] | None,
+        typer.Option("--profile", help="Index profile to evaluate (repeatable; default: plain)."),
+    ] = None,
+    name: Annotated[
+        str | None,
+        typer.Option(
+            help="Eval id; the same id resumes or reports that eval instead of rerunning it."
+        ),
+    ] = None,
+    top_k: Annotated[int, typer.Option(min=1, help="Chunks to retrieve.")] = 8,
+    max_steps: Annotated[
+        int, typer.Option(min=1, max=30, help="Agentic: maximum model turns.")
+    ] = 8,
+    max_tokens: Annotated[
+        int, typer.Option(min=1000, help="Agentic: token budget for each run.")
+    ] = 100_000,
+) -> None:
+    """Run every question with each strategy and profile as a durable eval, and score it."""
+    from kiwi.eval.datasets import load_dataset, validate_dataset
+    from kiwi.eval.store import count_results, save_eval_run
+    from kiwi.eval.workflow import STRATEGIES, EvalConfig, eval_wf
+    from kiwi.store.repository import corpus_profile_chunks
+
+    with clean_errors():
+        settings = get_settings()
+        dataset = load_dataset(dataset_spec, corpus_id, settings.data_dir)
+        eval_id = name or f"{_slug(dataset.name)}-{datetime.now():%Y%m%d-%H%M%S}"
+        config = EvalConfig(
+            eval_id=eval_id,
+            dataset=dataset.name,
+            kind=dataset.kind,
+            strategies=strategies or list(STRATEGIES),
+            profiles=profiles or ["plain"],
+            top_k=top_k,
+            max_steps=max_steps,
+            max_tokens=max_tokens,
+        )
+        # Everything that can be checked is checked before any run exists.
+        with connect(settings) as conn:
+            conn.autocommit = True
+            validate_dataset(conn, dataset)
+            for corpus in dict.fromkeys(i.corpus_id for i in dataset.items):
+                for profile in config.profiles:
+                    if corpus_profile_chunks(conn, corpus, profile) == 0:
+                        raise ConfigError(
+                            f"corpus {corpus!r} has no chunks for profile {profile!r}: "
+                            f"run kiwi ingest {corpus} <sources> --profile {profile}"
+                        )
+            save_eval_run(
+                conn, eval_id, config.dataset, config.kind, config.model_dump(exclude={"eval_id"})
+            )
+        total = len(dataset.items) * len(config.strategies) * len(config.profiles)
+        with dbos_session(settings):
+            with SetWorkflowID(eval_id):
+                handle = DBOS.start_workflow(eval_wf, config, dataset.items)
+            typer.echo(f"eval {eval_id}", err=True)
+            while handle.get_status().status not in TERMINAL:
+                time.sleep(EVAL_POLL_S)
+                with connect(settings) as conn:
+                    typer.echo(f"  scored {count_results(conn, eval_id)}/{total}", err=True)
+            summary = handle.get_result()
+    typer.echo(
+        f"eval {eval_id}: {summary.runs} runs, {summary.failed} failed; "
+        f"see kiwi eval report {eval_id}"
+    )
 
 
 @app.command()

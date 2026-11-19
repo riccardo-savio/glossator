@@ -161,3 +161,15 @@ def articles_with_references(
         (corpus_id,),
     ).fetchall()
     return [(row_to_section(r[:9]), row_to_section(r[9:])) for r in rows]
+
+
+def section_keys_for_chunks(conn: psycopg.Connection, chunk_ids: list[str]) -> dict[str, str]:
+    """Chunk id -> key of the section the chunk belongs to (unknown ids are left out)."""
+    if not chunk_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT c.id, s.key FROM chunks c JOIN sections s ON s.id = c.section_id"
+        " WHERE c.id = ANY(%s::uuid[])",
+        (chunk_ids,),
+    ).fetchall()
+    return {str(cid): key for cid, key in rows}

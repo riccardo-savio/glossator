@@ -4,45 +4,11 @@ Real ``kiwi`` subprocesses on a database of their own (see test_ingest_crash_rec
 """
 
 import json
-import os
-import subprocess
-from pathlib import Path
 
-import psycopg
 import pytest
-from tests.fakes import fake_env
-
-from kiwi.db.migrate import migrate
-from kiwi.domain import Corpus
-from kiwi.store.repository import upsert_corpus
+from tests.helpers import kiwi
 
 pytestmark = pytest.mark.integration
-
-REPO_ROOT = Path(__file__).parents[2]
-GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_excerpt.html'}"
-
-
-def kiwi(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["uv", "run", "--no-sync", "kiwi", *args],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=180,
-    )
-
-
-@pytest.fixture
-def env_with_indexed_gdpr(make_database):
-    url = make_database()
-    with psycopg.connect(url, autocommit=True) as c:
-        migrate(c, embed_dim=8)
-        upsert_corpus(c, Corpus(id="gdpr", name="GDPR", language="it"))
-    env = {**os.environ, **fake_env(url), "PYTHONPATH": str(REPO_ROOT)}
-    p = kiwi("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
-    assert p.returncode == 0, p.stdout + p.stderr
-    return env
 
 
 def test_agent_resumes_without_repeating_llm_calls(env_with_indexed_gdpr, tmp_path):

@@ -23,4 +23,9 @@ def test_version_covers_dbos_release_and_replay_modules():
     inputs = version_inputs()
     assert inputs["dbos"] == importlib.metadata.version("dbos")
     assert inputs["app"] == "kiwi"
-    assert {"kiwi.workflows.agentic", "kiwi.inference.base", "kiwi.domain"} <= inputs.keys()
+    assert {
+        "kiwi.workflows.agentic",
+        "kiwi.inference.base",
+        "kiwi.domain",
+        "kiwi.eval.workflow",
+    } <= inputs.keys()

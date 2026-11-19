@@ -7,7 +7,11 @@ import os
 import re
 import threading
 
+from kiwi.errors import LLMOutputError
 from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
+
+# Marker that makes CitingChat.complete_json fail (see CitingChat).
+FAIL_ME = "FAIL_ME"
 
 _TOKEN = re.compile(r"\w+")
 _UUID_IN_BRACKETS = re.compile(
@@ -124,9 +128,15 @@ class ScriptedChat:
 
 
 class CitingChat:
-    """Answers with a fixed text citing the first [uuid] found in the prompt."""
+    """Answers with a fixed text citing the first [uuid] found in the prompt.
+
+    ``complete_json`` fails with ``LLMOutputError`` when a user message contains ``FAIL_ME``:
+    a failure tied to the question, so it is deterministic even when runs go in parallel.
+    """
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
+        if any(m.get("role") == "user" and FAIL_ME in str(m.get("content", "")) for m in messages):
+            raise LLMOutputError("fake failure")
         text = "\n".join(str(m.get("content", "")) for m in messages)
         if schema.__name__ == "ChunkContext":
             result = schema.model_validate({"context": "fake context"})

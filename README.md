@@ -113,6 +113,37 @@ as `rerank` in the timings; an empty retrieval skips it.
 - **Remote endpoint (`RERANK_PROVIDER=remote`).** Any service exposing a `/rerank`-compatible
   API (Jina/Cohere style); set `RERANK_BASE_URL`, `RERANK_MODEL` and `RERANK_API_KEY`.
 
+## Evaluation
+
+`kiwi eval run DATASET` asks every question of a dataset with each strategy and index
+profile, and scores each answer. `DATASET` is `hotpotqa:<n>` (a benchmark: needs `--corpus`,
+the corpus the same `hotpotqa:<n>` was ingested into) or `file:<path>` (a JSONL of reviewed
+items, see `kiwi eval draft`; `--corpus` keeps only that corpus's items).
+
+```bash
+uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
+  --strategy agentic --profile plain --profile contextual --name eu-law-1
+```
+
+- `--strategy` (repeatable) defaults to all four strategies, `--profile` (repeatable) to
+  `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run.
+- Before anything runs, the dataset is checked against the corpora (gold sections exist,
+  each corpus has chunks for each profile).
+- Each question × strategy × profile is an ordinary `ask` run (see `kiwi runs`), with the
+  id `<eval>:<question>:<strategy>:<profile>`, started on the `eval` queue:
+  `EVAL_CONCURRENCY` runs at a time (default 2) and at most `EVAL_RATE_LIMIT` runs started
+  per minute (default: no limit).
+- Each run gets one row of scores: retrieval recall of the gold sections, citation counts,
+  tokens, model calls, latency and DBOS overhead; for a benchmark, exact match and F1 of a
+  short answer; for a reviewed set, correctness and faithfulness from an LLM judge
+  (`EVAL_JUDGE_MODEL`, whose tokens are not counted in the run's cost). A failed run is
+  recorded with its error and the eval goes on.
+
+The eval itself is a durable workflow: after a crash, `kiwi runs recover` resumes it, and
+completed runs and model calls are not repeated. `--name` defaults to the dataset name plus
+a timestamp; running the same `--name` again reports the finished eval instead of rerunning
+it (a different configuration under the same name is an error).
+
 ## Tracing
 
 kiwi emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
@@ -205,11 +236,12 @@ See `.env.example`; every variable is documented there.
 
 ```
 src/kiwi/
-  cli.py          Typer CLI (db, corpus, ingest, ask, runs, mcp, serve)
+  cli.py          Typer CLI (db, corpus, ingest, ask, runs, eval, mcp, serve)
   mcp_server.py   MCP server (ask, search, list_corpora tools)
   http_api.py     HTTP API (ask, runs, SSE step stream)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
   runs.py         run inspection from DBOS checkpoints
+  eval/           eval datasets, metrics, LLM judge, the durable eval workflow and its store
   workflows/      DBOS runtime, durable ingest and ask workflows, the agentic loop (agentic.py)
   strategies/     dense and hybrid retrieval strategies
   store/          repository, dense/BM25 search, RRF fusion

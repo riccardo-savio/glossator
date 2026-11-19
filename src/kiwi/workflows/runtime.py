@@ -5,7 +5,8 @@ schema of ``DATABASE_URL``: one database holds both kiwi's data and workflow sta
 
 DBOS is a singleton: ``init_dbos`` launches it once per process and is a no-op afterwards.
 Queues are rows in the DBOS system database (dbos 3.6), so they can only be registered
-once DBOS is launched; ``ingest_queue()`` looks the queue up when a workflow needs it.
+once DBOS is launched; ``ingest_queue()`` and ``eval_queue()`` look a queue up when a
+workflow needs it.
 """
 
 import hashlib
@@ -27,6 +28,7 @@ from kiwi.telemetry import setup_tracing, tracing_enabled
 
 APP_NAME = "kiwi"
 INGEST_QUEUE = "ingest"
+EVAL_QUEUE = "eval"
 
 # Modules whose code a workflow replay depends on. DBOS hashes only the ``@DBOS.workflow``
 # functions, so loop helpers must be covered here or a changed loop would be "recovered".
@@ -35,6 +37,7 @@ VERSIONED_MODULES = (
     "kiwi.agent.tools",
     "kiwi.answer",
     "kiwi.domain",
+    "kiwi.eval.workflow",
     "kiwi.inference.base",
     "kiwi.workflows.agentic",
     "kiwi.workflows.ask",
@@ -81,7 +84,7 @@ class _HideExpectedErrors(logging.Filter):
 
 
 def init_dbos(settings: Settings) -> None:
-    """Migrate the schema, check ``EMBED_DIM``, launch DBOS and register the ingest queue.
+    """Migrate the schema, check ``EMBED_DIM``, launch DBOS and register the queues.
 
     Launching also recovers this executor's workflows left pending by a crashed process.
     """
@@ -94,6 +97,7 @@ def init_dbos(settings: Settings) -> None:
         migrate(conn, settings.embed_dim)
         check_embed_dim(conn, settings.embed_dim)
     # Workflows must be registered before launch.
+    import kiwi.eval.workflow  # noqa: F401
     import kiwi.workflows.ask  # noqa: F401
     import kiwi.workflows.ingest  # noqa: F401
 
@@ -117,6 +121,20 @@ def init_dbos(settings: Settings) -> None:
         DBOS.register_queue(
             INGEST_QUEUE,
             global_concurrency=settings.ingest_concurrency,
+            on_conflict="always_update",
+        )
+        # The rate limit counts ask runs started per minute, across processes. A queue
+        # worker started by launch polls once with the config stored before this update,
+        # so a changed EVAL_CONCURRENCY / EVAL_RATE_LIMIT applies from its second poll.
+        limiter = (
+            {"limit": settings.eval_rate_limit, "period": 60}
+            if settings.eval_rate_limit is not None
+            else None
+        )
+        DBOS.register_queue(
+            EVAL_QUEUE,
+            global_concurrency=settings.eval_concurrency,
+            limiter=limiter,
             on_conflict="always_update",
         )
     except BaseException:
@@ -172,6 +190,13 @@ def ingest_queue() -> Queue:
     queue = DBOS.retrieve_queue(INGEST_QUEUE)
     if queue is None:
         raise ConfigError(f"queue {INGEST_QUEUE!r} not registered: call init_dbos first")
+    return queue
+
+
+def eval_queue() -> Queue:
+    queue = DBOS.retrieve_queue(EVAL_QUEUE)
+    if queue is None:
+        raise ConfigError(f"queue {EVAL_QUEUE!r} not registered: call init_dbos first")
     return queue
 
 

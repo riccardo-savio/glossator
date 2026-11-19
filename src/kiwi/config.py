@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     rerank_model: str = "jinaai/jina-reranker-v2-base-multilingual"
     rerank_base_url: str | None = None
     rerank_api_key: str = ""
+    eval_concurrency: int = 2
+    eval_rate_limit: int | None = None
     eval_judge_model: str | None = None
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
