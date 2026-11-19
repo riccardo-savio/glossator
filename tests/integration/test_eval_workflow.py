@@ -216,3 +216,28 @@ def test_cli_shows_unjudged_runs(env_with_indexed_gdpr, tmp_path):
     )
     assert out.returncode == 0, out.stdout + out.stderr
     assert "eval uj1: 3 runs, 0 failed, 1 unjudged; see kiwi eval report uj1" in out.stdout
+
+
+def test_cli_eval_report_and_list(env_with_indexed_gdpr):
+    env = env_with_indexed_gdpr
+    ran = kiwi(
+        "eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "dense", "--name", "e-cli", env=env
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    report = kiwi("eval", "report", "e-cli", env=env)
+    assert report.returncode == 0, report.stderr
+    assert (
+        "| dataset | strategy | profile | n | err | recall | EM | F1 | correct | faithful"
+        " | cit. valid | tok in | tok out | LLM calls | steps | p50 latency (s)"
+        " | p50 DBOS overhead (ms) |"
+    ) in report.stdout
+    assert "| gdpr_items | dense | plain |" in report.stdout
+    assert "| corpus | profile | embedding tokens |" in report.stdout
+    latest = kiwi("eval", "report", "--price-in", "1", "--price-out", "2", env=env)
+    assert latest.returncode == 0 and "USD/q" in latest.stdout
+    lone = kiwi("eval", "report", "e-cli", "--price-in", "1", env=env)
+    assert lone.returncode == 2
+    missing = kiwi("eval", "report", "nope", env=env)
+    assert missing.returncode == 2 and "not found" in missing.stderr
+    listing = kiwi("eval", "list", env=env)
+    assert listing.returncode == 0 and "e-cli" in listing.stdout

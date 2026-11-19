@@ -382,6 +382,62 @@ def eval_run(
     )
 
 
+@eval_app.command("report")
+def eval_report(
+    eval_ids: Annotated[
+        list[str] | None,
+        typer.Argument(metavar="[EVAL_ID]...", help="Evals to report (default: the latest)."),
+    ] = None,
+    price_in: Annotated[
+        float | None, typer.Option("--price-in", min=0, help="USD per million input tokens.")
+    ] = None,
+    price_out: Annotated[
+        float | None, typer.Option("--price-out", min=0, help="USD per million output tokens.")
+    ] = None,
+    out: Annotated[Path | None, typer.Option(help="Write the markdown here too.")] = None,
+) -> None:
+    """Print a markdown report of one or more evals."""
+    from kiwi.eval.report import Prices, aggregate, render_markdown
+    from kiwi.eval.store import list_evals, load_results
+    from kiwi.store.repository import corpus_index_costs
+
+    if (price_in is None) != (price_out is None):
+        raise typer.BadParameter("--price-in and --price-out go together", param_hint="--price-in")
+    prices = Prices(input_per_m=price_in, output_per_m=price_out) if price_in is not None else None
+    with clean_errors():
+        with connect(get_settings()) as conn:
+            evals = list_evals(conn)
+            if not eval_ids:
+                if not evals:
+                    raise NotFoundError("no evals yet: run kiwi eval run first")
+                eval_ids = [evals[0][0]]
+            datasets = {i: d for i, d, _, _ in evals}
+            for eval_id in eval_ids:
+                if eval_id not in datasets:
+                    raise NotFoundError(f"eval {eval_id!r} not found")
+            rows = load_results(conn, eval_ids)
+            costs: dict[tuple[str, str], dict] = {}
+            for corpus in dict.fromkeys(r.corpus_id for r in rows):
+                for profile, kinds in corpus_index_costs(conn, corpus).items():
+                    costs[(corpus, profile)] = kinds
+    markdown = render_markdown(aggregate(rows, datasets), costs, prices)
+    typer.echo(markdown, nl=False)
+    if out:
+        out.write_text(markdown, encoding="utf-8")
+
+
+@eval_app.command("list")
+def eval_list() -> None:
+    """List evals, newest first."""
+    from kiwi.eval.store import list_evals
+
+    with clean_errors():
+        with connect(get_settings()) as conn:
+            evals = list_evals(conn)
+    for eval_id, dataset, created, n in evals:
+        typer.echo(f"{created.astimezone():%Y-%m-%d %H:%M:%S}  {eval_id}  {dataset}  {n}")
+
+
 @app.command()
 def mcp() -> None:
     """Serve ask, search and list_corpora as an MCP server over stdio."""

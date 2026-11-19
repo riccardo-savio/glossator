@@ -145,6 +145,51 @@ completed runs and model calls are not repeated. `--name` defaults to the datase
 a timestamp; running the same `--name` again reports the finished eval instead of rerunning
 it (a different configuration under the same name is an error).
 
+Prepare the corpora first, with the profiles you want to compare (`contextual` costs one
+model call per passage or chunk, so use a smaller `n` for HotpotQA):
+
+```bash
+kiwi corpus create hotpot --name HotpotQA --lang en
+kiwi ingest hotpot hotpotqa:300 --profile plain
+kiwi ingest hotpot hotpotqa:300 --profile contextual
+kiwi ingest gdpr <source> --profile contextual     # likewise for aiact
+kiwi eval run hotpotqa:300 --corpus hotpot --profile plain --profile contextual
+```
+
+For HotpotQA the asks use `answer_format="short"`, so exact match and F1 against the
+reference answer are meaningful. `EVAL_RATE_LIMIT` caps how many asks start per minute, to
+stay under a provider's rate limit. A changed `EVAL_CONCURRENCY` or `EVAL_RATE_LIMIT` takes
+about one second to apply after launch.
+
+### Reports
+
+```bash
+kiwi eval list                                   # created, id, dataset, rows
+kiwi eval report [EVAL_ID]... [--price-in USD --price-out USD] [--out report.md]
+```
+
+Without ids, the latest eval is reported; several ids are merged into one table. The first
+table has one row per dataset x strategy x profile (`n` runs, `err` failed ones):
+
+- `recall`: share of gold sections found in the retrieved context; `EM` / `F1`: exact match
+  and token F1 (benchmark); `correct` / `faithful`: LLM-judge verdicts (reviewed set);
+  runs whose judge call failed are left out of those averages.
+- `cit. valid`: citations kept over citations kept plus dropped.
+- `tok in`, `tok out`, `LLM calls`, `steps`: mean per question; `p50 latency (s)`: median
+  wall-clock time of the run.
+- `p50 DBOS overhead (ms)`: median time the durable runtime adds, defined as the span of the
+  run's steps minus the latencies measured inside those steps. Untimed bookkeeping steps
+  (persisting results, recording usage) therefore fall into the overhead.
+- `--price-in` / `--price-out` (USD per million tokens, given together) add a `USD/q` column.
+
+The second table is the ingestion cost per corpus and profile: embedding tokens, and for
+`contextual` the tokens and calls spent writing chunk contexts (plus `USD` with prices).
+Judge and drafting tokens are not part of any run's cost.
+
+## Results
+
+<!-- eval report goes here -->
+
 ## Tracing
 
 kiwi emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
@@ -265,7 +310,7 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 ## Roadmap
 
 - Plan 2 (done): agentic retrieval strategy, run inspection, MCP server, HTTP + SSE API.
-- Plan 3: contextual retrieval, reranker, evaluation harness, OpenTelemetry.
+- Plan 3 (done): contextual retrieval, reranker, evaluation harness, OpenTelemetry.
 
 ## License
 
