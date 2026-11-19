@@ -24,7 +24,9 @@ from typing import Literal
 from pydantic import BaseModel
 
 Language = Literal["it", "en"]
-SectionKind = Literal["recital", "chapter", "section", "article", "paragraph", "point", "annex"]
+SectionKind = Literal[
+    "recital", "chapter", "section", "article", "paragraph", "point", "annex", "passage"
+]
 
 KIWI_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "https://github.com/kiwi-rag")
 _SEP = "\x1f"

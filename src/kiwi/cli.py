@@ -97,7 +97,8 @@ def corpus_create(
 def ingest(
     corpus_id: Annotated[str | None, typer.Argument(help="Corpus to ingest into.")] = None,
     sources: Annotated[
-        list[str] | None, typer.Argument(help="Sources: 'eurlex:<CELEX>' or 'file:<path>'.")
+        list[str] | None,
+        typer.Argument(help="Sources: 'eurlex:<CELEX>', 'file:<path>' or 'hotpotqa:<n>'."),
     ] = None,
     profile: Annotated[
         Literal["plain", "contextual"], typer.Option(help="Index profile.")

@@ -123,3 +123,9 @@ def test_nested_points_keep_document_order():
     ]
     (chunk,) = chunk_sections(secs, "c", "T", "plain")
     assert chunk.text.split("\n") == ["Testo:", "a) uno", "b) due", "i) due-i", "c) tre"]
+
+
+def test_passage_is_an_owner_with_its_title_as_heading():
+    sec = make_section("passage-1", "passage", "Paris is a city.", label="Paris", heading="Paris")
+    [chunk] = chunk_sections([sec], "hotpot", "HotpotQA", "plain")
+    assert chunk.heading == "Paris" and chunk.text == "Paris is a city."

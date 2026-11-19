@@ -15,7 +15,7 @@ import tiktoken
 
 from kiwi.domain import Chunk, Section, chunk_id
 
-_OWNER_KINDS = {"article", "paragraph", "recital", "annex"}
+_OWNER_KINDS = {"article", "paragraph", "recital", "annex", "passage"}
 _SENTENCE_BREAK = re.compile(r"((?<=[.;!?])\s+|\n)")
 
 
@@ -97,6 +97,8 @@ def _heading(sec: Section, parent: Section | None, doc_title: str) -> str:
     if sec.kind in ("article", "annex"):
         base = _titlecase_first(label)
         return f"{doc_title} — {base} ({sec.heading})" if sec.heading else f"{doc_title} — {base}"
+    if sec.kind == "passage":
+        return sec.heading
     if sec.kind == "recital":
         return f"{doc_title} — Considerando {label}"
     parent_part = _heading(parent, None, doc_title) if parent else doc_title

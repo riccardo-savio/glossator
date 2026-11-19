@@ -60,7 +60,7 @@ def span_exporter():
 
 
 @pytest.fixture(scope="session")
-def dbos_runtime(pg_url, span_exporter):
+def dbos_runtime(pg_url, span_exporter, tmp_path_factory):
     """DBOS launched in-process on the test database, with the inference fakes.
 
     The settings are built from ``fake_env`` without leaking it into ``os.environ``.
@@ -73,10 +73,17 @@ def dbos_runtime(pg_url, span_exporter):
     with pytest.MonkeyPatch.context() as mp:
         for key, value in fake_env(pg_url).items():
             mp.setenv(key, value)
+        mp.setenv("KIWI_DATA_DIR", str(tmp_path_factory.mktemp("kiwi-data")))
         settings = Settings(_env_file=None)
     init_dbos(settings)
     yield settings
     shutdown_dbos()
+
+
+@pytest.fixture
+def data_dir(dbos_runtime) -> Path:
+    """The session's temporary KIWI_DATA_DIR."""
+    return dbos_runtime.data_dir
 
 
 @pytest.fixture(scope="session")

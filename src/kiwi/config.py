@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     embed_api_key: str = ""
     embed_model: str
     embed_dim: int
+    data_dir: Path = Field(default=Path("data"), validation_alias="KIWI_DATA_DIR")
     embed_batch_size: int = 64
     ingest_concurrency: int = 2
     context_concurrency: int = 4

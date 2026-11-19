@@ -39,6 +39,13 @@ on stderr while it works, so stdout stays clean for the answer (or for `--json`)
 If EUR-Lex blocks the download, save the act's HTML from the EUR-Lex site and ingest it
 from disk: `kiwi ingest gdpr file:/path/to/act.html`.
 
+To try the engine on a multi-hop QA benchmark instead of legal text, ingest the first
+questions of HotpotQA (distractor, validation) as one document of Wikipedia passages:
+`kiwi corpus create hotpot --name HotpotQA --lang en` and `kiwi ingest hotpot hotpotqa:300`
+(up to 2000). The rows are downloaded from the Hugging Face datasets-server and cached under
+`KIWI_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
+path the error message shows.
+
 Cross-reference extraction and chunk headings ("Considerando", "paragrafo") currently
 support Italian EUR-Lex texts only, so use `--lang it`. Ask questions in the corpus
 language: BM25 uses the corpus language's stemmer.

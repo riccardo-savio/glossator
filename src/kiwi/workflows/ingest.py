@@ -16,9 +16,9 @@ from kiwi.contextual import CONTEXTUAL, context_windows, contextualize_chunk
 from kiwi.domain import SectionRef, build_sections, document_id
 from kiwi.inference.base import Usage
 from kiwi.inference.factory import get_chat_model, get_embedder
-from kiwi.parsing.eurlex import content_fingerprint, parse_eurlex
+from kiwi.parsing.eurlex import content_fingerprint
 from kiwi.parsing.references import extract_refs
-from kiwi.sources.eurlex import fetch_source
+from kiwi.sources.registry import fetch_raw, has_legal_refs, parse_raw
 from kiwi.store.repository import (
     IndexCounts,
     add_index_cost,
@@ -59,28 +59,29 @@ def _enclosing_article(key: str) -> str | None:
 
 @DBOS.step()
 def fetch_step(corpus_id: str, source: str) -> tuple[str, bool]:
-    """Store the raw HTML fingerprinted by its parsed content; return (document id, changed)."""
+    """Store the raw source fingerprinted by its parsed content; return (id, changed)."""
     doc_id = document_id(corpus_id, source)
     with open_connection() as conn:
         corpus = get_corpus(conn, corpus_id)
-        html = fetch_source(source, corpus.language)
-        parsed = parse_eurlex(html)
+        raw = fetch_raw(source, corpus.language, current_settings().data_dir)
+        parsed = parse_raw(source, raw)
         changed = save_document(
-            conn, doc_id, corpus_id, source, parsed.title, html, content_fingerprint(parsed)
+            conn, doc_id, corpus_id, source, parsed.title, raw, content_fingerprint(parsed)
         )
     return str(doc_id), changed
 
 
 @DBOS.step()
-def parse_step(document_id: str) -> tuple[int, int]:
-    """Parse the stored HTML into sections and refs; return (sections, refs)."""
+def parse_step(document_id: str, source: str) -> tuple[int, int]:
+    """Parse the stored raw text into sections and refs; return (sections, refs)."""
     doc_id = UUID(document_id)
     with open_connection() as conn:
-        sections = build_sections(doc_id, parse_eurlex(load_raw(conn, doc_id)))
+        sections = build_sections(doc_id, parse_raw(source, load_raw(conn, doc_id)))
+        legal = has_legal_refs(source)
         refs = [
             SectionRef(src_section_id=s.id, raw=r.raw, target_key=r.target_key, external=r.external)
             for s in sections
-            for r in extract_refs(s.text, _enclosing_article(s.key))
+            for r in (extract_refs(s.text, _enclosing_article(s.key)) if legal else [])
         ]
         replace_sections(conn, doc_id, sections, refs)
     return len(sections), len(refs)
@@ -195,7 +196,7 @@ def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> I
         # the chunks of every profile.
         sections, refs = stored.sections, stored.refs
     else:
-        sections, refs = parse_step(doc_id)
+        sections, refs = parse_step(doc_id, source)
     chunks = chunk_step(doc_id, corpus_id, profile)
     context_usage = (
         contextualize_step(doc_id, corpus_id, profile) if profile == CONTEXTUAL else Usage()
