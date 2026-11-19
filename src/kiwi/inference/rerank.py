@@ -1,8 +1,8 @@
+import threading
 from typing import Protocol
 
 import httpx
 from fastembed.rerank.cross_encoder import TextCrossEncoder
-from fastembed.rerank.cross_encoder import TextCrossEncoder as _Catalog
 
 from kiwi.domain import ScoredChunk
 from kiwi.errors import ConfigError, InferenceError
@@ -19,9 +19,8 @@ class Reranker(Protocol):
 
 
 def _supported_models() -> list[str]:
-    # Metadata only: nothing is downloaded. Uses a separate reference so the lookup
-    # keeps working when ``TextCrossEncoder`` is replaced (tests).
-    return [m["model"] for m in _Catalog.list_supported_models()]
+    # Metadata only: nothing is downloaded.
+    return [m["model"] for m in TextCrossEncoder.list_supported_models()]
 
 
 class LocalReranker:
@@ -37,19 +36,24 @@ class LocalReranker:
             )
         self.model = model
         self._encoder = None
+        self._load_lock = threading.Lock()
 
     def score(self, query: str, texts: list[str]) -> list[float]:
         if not texts:
             return []
-        if self._encoder is None:
-            try:
-                self._encoder = TextCrossEncoder(model_name=self.model)
-            except Exception as exc:
-                raise InferenceError(
-                    f"could not load rerank model {self.model!r}: {exc}; "
-                    "set RERANK_MODEL or RERANK_PROVIDER=remote"
-                ) from None
-        return [float(s) for s in self._encoder.rerank(query, texts)]
+        with self._load_lock:
+            if self._encoder is None:
+                try:
+                    self._encoder = TextCrossEncoder(model_name=self.model)
+                except Exception as exc:
+                    raise InferenceError(
+                        f"could not load rerank model {self.model!r}: {exc}; "
+                        "set RERANK_MODEL or RERANK_PROVIDER=remote"
+                    ) from None
+        try:
+            return [float(s) for s in self._encoder.rerank(query, texts)]
+        except Exception as exc:
+            raise InferenceError(f"rerank model {self.model!r} failed: {exc}") from None
 
 
 class RemoteReranker:

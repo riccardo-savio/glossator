@@ -114,7 +114,7 @@ def test_rerank_chunks_ties_keep_input_order_and_empty_skips_score():
     assert rerank_chunks(Boom(), "q", [], k=3) == []
 
 
-class Exploding:
+class Exploding(TextCrossEncoder):
     def __init__(self, *args, **kwargs):
         raise OSError("no network")
 
@@ -131,9 +131,7 @@ def test_default_local_model_is_supported_and_load_failure_is_inference_error(mo
 def test_local_reranker_loads_lazily_and_scores(monkeypatch):
     built = []
 
-    class Fake:
-        list_supported_models = staticmethod(TextCrossEncoder.list_supported_models)
-
+    class Fake(TextCrossEncoder):
         def __init__(self, model_name):
             built.append(model_name)
 
@@ -146,6 +144,21 @@ def test_local_reranker_loads_lazily_and_scores(monkeypatch):
     assert reranker.score("q", ["a", "b"]) == [0.5, 0.5]
     reranker.score("q", ["a"])
     assert built == [DEFAULT_MODEL]
+
+
+def test_local_reranker_scoring_failure_is_inference_error(monkeypatch):
+    class Broken(TextCrossEncoder):
+        def __init__(self, model_name):
+            pass
+
+        def rerank(self, query, documents):
+            raise RuntimeError("onnx exploded")
+
+    monkeypatch.setattr(rerank, "TextCrossEncoder", Broken)
+    with pytest.raises(InferenceError, match="onnx exploded") as info:
+        LocalReranker(DEFAULT_MODEL).score("q", ["a"])
+    assert info.value.__cause__ is None
+    pickle.loads(pickle.dumps(info.value))
 
 
 def test_unknown_local_model_is_config_error(monkeypatch):
