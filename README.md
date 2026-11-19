@@ -7,8 +7,9 @@ completed step instead of redoing (and re-paying for) the work. Hybrid retrieval
 vectors + BM25, fused with RRF) and citations verified against the retrieved context come
 from the same database. The first corpora are EU legal acts (GDPR, AI Act).
 
-Status: work in progress. Plans 1 (foundations) and 2 (agentic retrieval, run inspection) are what
-you see here; see the Roadmap.
+Status: work in progress. Plans 1 (foundations), 2 (agentic retrieval, run inspection) and 3
+(contextual retrieval, reranking, evaluation, tracing) are implemented; the evaluation
+results are still pending (see Results and the Roadmap).
 
 ## Quickstart
 
@@ -97,7 +98,9 @@ The cost is one LLM call per chunk, run `CONTEXT_CONCURRENCY` at a time. Generat
 durable and resumable: each context is saved as soon as it arrives, and a restarted ingestion
 only generates the missing ones. Token costs are printed by `ingest` and stored per profile.
 Both profiles can coexist on the same documents; compare them on your own questions with
-`kiwi eval`.
+`kiwi eval`. Ask against the contextual index with `kiwi ask <corpus> "..." --profile
+contextual` (or `profile` in the MCP `ask` tool); it combines with every strategy and needs
+a corpus ingested with that profile.
 
 ## Reranking
 
@@ -143,7 +146,14 @@ uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
 The eval itself is a durable workflow: after a crash, `kiwi runs recover` resumes it, and
 completed runs and model calls are not repeated. `--name` defaults to the dataset name plus
 a timestamp; running the same `--name` again reports the finished eval instead of rerunning
-it (a different configuration under the same name is an error).
+it (a different configuration or different questions under the same name is an error).
+Failed runs are recorded permanently under that name: running it again returns the same
+failures, so use a new `--name` to retry. An unfinished eval started by another kiwi
+version cannot be resumed (use a new `--name`).
+
+While `kiwi eval run` is running (it can take hours), do not run any other command that
+launches DBOS (`ask`, `ingest`, `mcp`, `serve`, `runs recover`) against the same database:
+it would take over the eval's in-flight runs and repeat model calls.
 
 Prepare the corpora first, with the profiles you want to compare (`contextual` costs one
 model call per passage or chunk, so use a smaller `n` for HotpotQA):
@@ -176,11 +186,18 @@ table has one row per dataset x strategy x profile (`n` runs, `err` failed ones)
   runs whose judge call failed are left out of those averages.
 - `cit. valid`: citations kept over citations kept plus dropped.
 - `tok in`, `tok out`, `LLM calls`, `steps`: mean per question; `p50 latency (s)`: median
-  wall-clock time of the run.
+  of the summed latencies of the run's timed steps (retrieval, rerank, model calls); the
+  durable runtime's overhead is not included.
 - `p50 DBOS overhead (ms)`: median time the durable runtime adds, defined as the span of the
-  run's steps minus the latencies measured inside those steps. Untimed bookkeeping steps
-  (persisting results, recording usage) therefore fall into the overhead.
+  run's steps minus the latencies measured inside those steps. The untimed steps
+  (`corpus_step`, `capabilities_step`) therefore fall into the overhead, and so does any
+  downtime of a resumed run.
+- `recall` is not comparable across strategies at face value: for `agentic` it is computed
+  over all chunks the agent saw, for the simple strategies over the `--top-k` retrieved
+  ones. Read it together with the tokens and the chunks seen.
 - `--price-in` / `--price-out` (USD per million tokens, given together) add a `USD/q` column.
+  The ingestion `USD` column prices embedding tokens with `--price-in` too (the chat input
+  price), so it is only a rough figure unless the embedding model costs the same.
 
 The second table is the ingestion cost per corpus and profile: embedding tokens, and for
 `contextual` the tokens and calls spent writing chunk contexts (plus `USD` with prices).
@@ -188,20 +205,23 @@ Judge and drafting tokens are not part of any run's cost.
 
 ## Results
 
-<!-- eval report goes here -->
+Results pending: the reviewed question set and the comparison run are manual steps that
+have not been done yet.
 
 ## Tracing
 
 kiwi emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
 `embeddings`, `execute_tool`, plus `rerank`), nested under DBOS's own workflow and step
-spans. Spans carry model names, token counts and tool names, never prompt or answer text.
+spans. Spans carry model names, token counts and tool names, never prompt or answer text. DBOS's own step and workflow spans, however, carry the text of an
+error as their ERROR status, and an invalid-model-output error includes up to 200
+characters of the model's output.
 Tracing is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set. To try it with Jaeger, started
 separately (it is not part of `docker-compose.yml`, which only runs Postgres):
 
 ```bash
 docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
 # in .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-kiwi ask "..." --corpus gdpr --strategy agentic   # then open http://localhost:16686
+kiwi ask gdpr "..." --strategy agentic   # then open http://localhost:16686
 ```
 
 ## Inspecting runs
@@ -232,7 +252,7 @@ Tools:
 - `list_corpora` lists the corpora (`id`, `name`, `language`);
 - `search(corpus_id, query, mode, k)` returns the best chunks (`hybrid`, `dense` or `keyword`;
   `k` 1 to 50) without generating an answer;
-- `ask(corpus_id, question, strategy, max_steps)` answers with verified citations; pick
+- `ask(corpus_id, question, strategy, max_steps, profile)` answers with verified citations; pick
   `agentic` for questions that span several articles or cross-references.
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
@@ -283,17 +303,19 @@ See `.env.example`; every variable is documented there.
 ```
 src/kiwi/
   cli.py          Typer CLI (db, corpus, ingest, ask, runs, eval, mcp, serve)
+  telemetry.py    OpenTelemetry setup and GenAI spans
   mcp_server.py   MCP server (ask, search, list_corpora tools)
   http_api.py     HTTP API (ask, runs, SSE step stream)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
   runs.py         run inspection from DBOS checkpoints
   eval/           eval datasets, metrics, LLM judge, the durable eval workflow and its store
   workflows/      DBOS runtime, durable ingest and ask workflows, the agentic loop (agentic.py)
-  strategies/     dense and hybrid retrieval strategies
+  contextual.py   LLM-written chunk contexts (the contextual index profile)
+  strategies/     dense, hybrid and hybrid+rerank retrieval strategies
   store/          repository, dense/BM25 search, RRF fusion
-  sources/        EUR-Lex and file sources
-  parsing/        EUR-Lex HTML parsing, cross-reference extraction
-  inference/      OpenAI-compatible chat and embedding clients
+  sources/        EUR-Lex, file and HotpotQA sources
+  parsing/        EUR-Lex and HotpotQA parsing, cross-reference extraction
+  inference/      OpenAI-compatible chat and embedding clients, local and remote rerankers
   db/             connection and migrations
 tests/            unit tests and Docker-based integration tests (fakes, no network)
 ```
@@ -310,7 +332,8 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 ## Roadmap
 
 - Plan 2 (done): agentic retrieval strategy, run inspection, MCP server, HTTP + SSE API.
-- Plan 3 (done): contextual retrieval, reranker, evaluation harness, OpenTelemetry.
+- Plan 3 (implemented): contextual retrieval, reranker, evaluation harness, OpenTelemetry.
+  Pending: the reviewed question set and the published evaluation results.
 
 ## License
 

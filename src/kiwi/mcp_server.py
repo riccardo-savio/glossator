@@ -78,6 +78,7 @@ def build_mcp(settings: Settings) -> FastMCP:
         question: str,
         strategy: Literal["hybrid", "hybrid+rerank", "dense", "agentic"] = "hybrid",
         max_steps: Annotated[int, Field(ge=1, le=30)] = 8,
+        profile: Literal["plain", "contextual"] = "plain",
     ) -> dict[str, Any]:
         """Answer a question from a corpus, with citations verified against the sources.
 
@@ -85,11 +86,17 @@ def build_mcp(settings: Settings) -> FastMCP:
         single retrieve-then-answer pass; hybrid+rerank adds a cross-encoder reranking of a
         wider candidate pool for better precision; choose agentic for questions that need
         several articles or cross-references, where the model searches and reads iteratively
-        (max_steps caps its turns).
+        (max_steps caps its turns). profile selects the index: plain (default) or contextual,
+        whose chunks carry a model-written context; contextual works only on a corpus ingested
+        with that profile and combines with every strategy.
         """
         with _tool_errors():
             request = AskRequest(
-                question=question, corpus_id=corpus_id, strategy=strategy, max_steps=max_steps
+                question=question,
+                corpus_id=corpus_id,
+                strategy=strategy,
+                profile=profile,
+                max_steps=max_steps,
             )
             with open_connection() as conn:
                 get_corpus(conn, corpus_id)  # unknown corpus: fail before any run exists

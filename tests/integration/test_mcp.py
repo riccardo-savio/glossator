@@ -87,6 +87,19 @@ def test_mcp_ask_agentic(dbos_runtime, indexed_gdpr):  # CitingChat: search then
     assert res["citations"] and res["steps"] == 2
 
 
+def test_mcp_ask_accepts_a_profile(dbos_runtime, indexed_gdpr):
+    # indexed_gdpr has only the plain profile: contextual is accepted and simply finds nothing
+    res = call(dbos_runtime, "ask", {"corpus_id": "gdpr", "question": "consenso"})
+    assert res["citations"]
+    ctx = call(
+        dbos_runtime, "ask", {"corpus_id": "gdpr", "question": "consenso", "profile": "contextual"}
+    )
+    assert not ctx["citations"]
+    call_error(
+        dbos_runtime, "ask", {"corpus_id": "gdpr", "question": "consenso", "profile": "nope"}
+    )
+
+
 def test_mcp_ask_rejects_bad_max_steps(dbos_runtime, indexed_gdpr):
     call_error(
         dbos_runtime,
