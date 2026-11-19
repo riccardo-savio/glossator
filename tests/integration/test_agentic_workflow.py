@@ -1,7 +1,7 @@
 import pytest
 from tests.fakes import calls
 
-from kiwi.answer import NO_CONTEXT_ANSWER
+from kiwi.answer import NO_CONTEXT_ANSWER, SHORT_ANSWER_NOTE
 from kiwi.domain import chunk_id, section_id
 from kiwi.errors import LLMOutputError
 from kiwi.strategies.base import AskRequest
@@ -128,3 +128,22 @@ def test_every_invalid_answer_call_gets_a_tool_message(dbos_runtime, indexed_gdp
     ask_wf(AskRequest(question="q", corpus_id="gdpr", strategy="agentic"))
     tool_msgs = [m for m in scripted_chat.received[1] if m["role"] == "tool"]
     assert len(tool_msgs) == 2 and all("answer needs" in m["content"] for m in tool_msgs)
+
+
+def test_short_format_reaches_the_agent_and_finalize_prompts(
+    dbos_runtime, indexed_gdpr, scripted_chat
+):
+    scripted_chat.responses = [calls(("search", {"query": "consenso"}))] * 2 + [
+        {"answer": "Parziale.", "citations": []}
+    ]
+    ask_wf(
+        AskRequest(
+            question="consenso?",
+            corpus_id="gdpr",
+            strategy="agentic",
+            max_steps=2,
+            answer_format="short",
+        )
+    )
+    assert SHORT_ANSWER_NOTE in scripted_chat.received[0][0]["content"]
+    assert SHORT_ANSWER_NOTE in scripted_chat.received[-1][-1]["content"]

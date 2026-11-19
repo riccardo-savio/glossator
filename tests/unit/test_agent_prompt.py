@@ -1,5 +1,5 @@
 from kiwi.agent.prompt import NUDGE, build_agent_messages
-from kiwi.answer import CITATIONS_ONLY_IN_FIELD, build_messages
+from kiwi.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, build_messages
 from kiwi.domain import Corpus
 
 CORPUS = Corpus(id="gdpr", name="GDPR", language="it")
@@ -31,3 +31,12 @@ def test_prompt_keeps_ids_out_of_the_answer_text_and_requires_grounding():
 
 def test_answer_prompt_keeps_ids_out_of_the_answer_text():
     assert CITATIONS_ONLY_IN_FIELD in build_messages("q", [])[0]["content"]
+
+
+def test_agent_prompt_is_domain_neutral_and_short_aware():
+    corpus = Corpus(id="h", name="HotpotQA", language="en")
+    tools = ["search", "read_section", "answer"]
+    system = build_agent_messages("q", corpus, tools, 8, "short")[0]["content"]
+    assert 'about the document collection "HotpotQA"' in system
+    assert "legal" not in system and "article" not in system and SHORT_ANSWER_NOTE in system
+    assert SHORT_ANSWER_NOTE not in build_agent_messages("q", corpus, tools, 8)[0]["content"]

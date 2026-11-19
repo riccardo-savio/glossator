@@ -18,6 +18,7 @@ class AskRequest(BaseModel):
     top_k: int = Field(default=8, ge=1)
     max_steps: int = Field(default=8, ge=1, le=30)
     max_tokens: int = Field(default=100_000, ge=1_000)
+    answer_format: Literal["prose", "short"] = "prose"
 
     @field_validator("question")
     @classmethod

@@ -15,6 +15,7 @@ from kiwi.agent.prompt import BUDGET_NOTE, NUDGE, build_agent_messages
 from kiwi.agent.tools import TOOL_SPECS, ToolOutcome, execute_tool, tool_names
 from kiwi.answer import (
     NO_CONTEXT_ANSWER,
+    AnswerFormat,
     AskResult,
     RawAnswer,
     build_messages,
@@ -77,11 +78,15 @@ def tool_step(req: AskRequest, call: ToolCall, tools: list[str]) -> ToolOutcome:
 
 
 @DBOS.step()
-def finalize_step(question: str, chunks: list[ScoredChunk]) -> tuple[RawAnswer, Usage, float]:
+def finalize_step(
+    question: str, chunks: list[ScoredChunk], answer_format: AnswerFormat
+) -> tuple[RawAnswer, Usage, float]:
     """Budget exhausted: one plain answer from the chunks seen so far."""
     chat = get_chat_model(current_settings())
     start = time.perf_counter()
-    raw, usage = chat.complete_json(build_messages(question, chunks, BUDGET_NOTE), RawAnswer)
+    raw, usage = chat.complete_json(
+        build_messages(question, chunks, BUDGET_NOTE, answer_format), RawAnswer
+    )
     return raw, usage, (time.perf_counter() - start) * 1000
 
 
@@ -99,7 +104,7 @@ def finalize_context(seen: dict[str, ScoredChunk]) -> list[ScoredChunk]:
 
 def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
     tools = capabilities_step(corpus.id)
-    messages = build_agent_messages(req.question, corpus, tools, req.max_steps)
+    messages = build_agent_messages(req.question, corpus, tools, req.max_steps, req.answer_format)
     seen: dict[str, ScoredChunk] = {}
     usage = Usage()
     llm_usage = Usage()  # agent turns only: what the token budget measures
@@ -161,7 +166,9 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
 
     if not seen:
         return result(NO_CONTEXT_ANSWER[corpus.language], None, True)
-    raw, final_usage, final_ms = finalize_step(req.question, finalize_context(seen))
+    raw, final_usage, final_ms = finalize_step(
+        req.question, finalize_context(seen), req.answer_format
+    )
     usage += final_usage
     llm_ms += final_ms
     return result(raw.answer, raw, True)

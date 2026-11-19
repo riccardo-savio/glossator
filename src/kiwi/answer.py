@@ -1,11 +1,14 @@
 """Answer prompt, structured LLM output and citation verification."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel
 
 from kiwi.domain import Language, ScoredChunk
 from kiwi.inference.base import Usage
+
+AnswerFormat = Literal["prose", "short"]
 
 NO_CONTEXT_ANSWER: dict[Language, str] = {
     "it": "Non ho trovato informazioni pertinenti nel corpus.",
@@ -15,6 +18,11 @@ NO_CONTEXT_ANSWER: dict[Language, str] = {
 CITATIONS_ONLY_IN_FIELD = (
     "Put ids only in the `citations` field, never in the answer text: "
     "the answer is shown to the reader, who sees the citations listed separately."
+)
+
+SHORT_ANSWER_NOTE = (
+    "Answer with the shortest possible phrase (a name, a date, a number, or yes/no), "
+    "without explanation."
 )
 
 SYSTEM_PROMPT = (
@@ -53,11 +61,18 @@ class AskResult:
     budget_exhausted: bool = False
 
 
-def build_messages(question: str, chunks: list[ScoredChunk], note: str | None = None) -> list[dict]:
+def build_messages(
+    question: str,
+    chunks: list[ScoredChunk],
+    note: str | None = None,
+    answer_format: AnswerFormat = "prose",
+) -> list[dict]:
     context = "\n\n".join(f"[{sc.chunk.id}] {sc.chunk.heading}\n{sc.chunk.text}" for sc in chunks)
     user = f"Question: {question}\n\nContext:\n\n{context}"
     if note:
         user += f"\n\n{note}"
+    if answer_format == "short":
+        user += f"\n\n{SHORT_ANSWER_NOTE}"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 

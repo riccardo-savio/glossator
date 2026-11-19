@@ -1,6 +1,6 @@
 """Prompts for the agentic strategy."""
 
-from kiwi.answer import CITATIONS_ONLY_IN_FIELD
+from kiwi.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, AnswerFormat
 from kiwi.domain import Corpus
 
 NUDGE = "You must call one of the tools. Call `answer` when you are ready."
@@ -12,10 +12,14 @@ BUDGET_NOTE = (
 
 
 def build_agent_messages(
-    question: str, corpus: Corpus, tools: list[str], max_steps: int
+    question: str,
+    corpus: Corpus,
+    tools: list[str],
+    max_steps: int,
+    answer_format: AnswerFormat = "prose",
 ) -> list[dict]:
     lines = [
-        f'You answer questions about a collection of legal texts called "{corpus.name}".',
+        f'You answer questions about the document collection "{corpus.name}".',
         "Use the tools to gather evidence: search the collection, and read whole sections "
         "with `read_section` when a snippet is not enough.",
     ]
@@ -29,10 +33,12 @@ def build_agent_messages(
         "as the question, citing the chunk ids ([chunk_id]) that appeared in tool results."
     )
     lines.append(
-        "State only what is supported by the tool results: if a cited text points to an "
-        "article you have not read, read it or leave that detail out."
+        "State only what is supported by the tool results: if a cited text points to a "
+        "section you have not read, read it or leave that detail out."
     )
     lines.append(CITATIONS_ONLY_IN_FIELD)
+    if answer_format == "short":
+        lines.append(f"The text of `answer` must follow this rule: {SHORT_ANSWER_NOTE}")
     lines.append(f"You have at most {max_steps} turns.")
     return [
         {"role": "system", "content": " ".join(lines)},

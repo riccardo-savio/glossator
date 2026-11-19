@@ -1,6 +1,12 @@
 import uuid
 
-from kiwi.answer import NO_CONTEXT_ANSWER, RawAnswer, build_messages, validate_citations
+from kiwi.answer import (
+    NO_CONTEXT_ANSWER,
+    SHORT_ANSWER_NOTE,
+    RawAnswer,
+    build_messages,
+    validate_citations,
+)
 from kiwi.domain import Chunk, ScoredChunk
 
 
@@ -58,3 +64,9 @@ def test_validate_citations_normalizes_case_brackets_and_whitespace():
     valid, dropped = validate_citations(raw, chunks)
     assert [c.chunk_id for c in valid] == [cid("a"), cid("b")]
     assert dropped == ["[nope]"]
+
+
+def test_short_format_adds_note():
+    short = build_messages("q", [], answer_format="short")[1]["content"]
+    assert short.endswith(SHORT_ANSWER_NOTE)
+    assert SHORT_ANSWER_NOTE not in build_messages("q", [])[1]["content"]

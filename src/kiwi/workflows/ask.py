@@ -14,6 +14,7 @@ from dbos import DBOS
 
 from kiwi.answer import (
     NO_CONTEXT_ANSWER,
+    AnswerFormat,
     AskResult,
     RawAnswer,
     build_messages,
@@ -63,11 +64,15 @@ def rerank_step(
 
 
 @DBOS.step()
-def generate_step(question: str, chunks: list[ScoredChunk]) -> tuple[RawAnswer, Usage, float]:
+def generate_step(
+    question: str, chunks: list[ScoredChunk], answer_format: AnswerFormat
+) -> tuple[RawAnswer, Usage, float]:
     """Ask the chat model for a cited answer; return (raw answer, usage, latency in ms)."""
     chat = get_chat_model(current_settings())
     start = time.perf_counter()
-    raw, usage = chat.complete_json(build_messages(question, chunks), RawAnswer)
+    raw, usage = chat.complete_json(
+        build_messages(question, chunks, answer_format=answer_format), RawAnswer
+    )
     return raw, usage, (time.perf_counter() - start) * 1000
 
 
@@ -93,7 +98,7 @@ def ask_wf(req: AskRequest) -> AskResult:
             usage=usage,
             timings_ms=timings,
         )
-    raw, gen_usage, generate_ms = generate_step(req.question, chunks)
+    raw, gen_usage, generate_ms = generate_step(req.question, chunks, req.answer_format)
     citations, dropped = validate_citations(raw, chunks)
     return AskResult(
         run_id=run_id,
