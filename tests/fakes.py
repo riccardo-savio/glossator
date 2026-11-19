@@ -136,6 +136,9 @@ class CitingChat:
                 {"question": "fake question?", "reference_answer": "fake reference"}
             )
             return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
+        if schema.__name__ == "JudgeVerdict":
+            result = schema.model_validate({"correct": True, "faithful": True, "rationale": "fake"})
+            return result, Usage(prompt_tokens=len(text.split()), completion_tokens=2, calls=1)
         match = _UUID_IN_BRACKETS.search(text)
         citations = [match.group(1)] if match else []
         result = schema.model_validate({"answer": "fake answer", "citations": citations})
