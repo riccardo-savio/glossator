@@ -1,12 +1,14 @@
 """Persistence for corpora, documents, sections, references and chunks."""
 
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 import psycopg
 
 from kiwi.domain import Chunk, Corpus, Language, Section, SectionRef
 from kiwi.errors import NotFoundError
+from kiwi.inference.base import Usage
 
 CHUNK_COLS = "id, section_id, document_id, corpus_id, profile, ordinal, heading, text, context"
 
@@ -23,6 +25,7 @@ class IndexCounts:
     refs: int
     chunks: int
     missing_embeddings: int
+    missing_contexts: int
 
 
 def vector_literal(vector: list[float]) -> str:
@@ -184,6 +187,9 @@ def replace_chunks(
         conn.execute(
             "DELETE FROM chunks WHERE document_id = %s AND profile = %s", (doc_id, profile)
         )
+        conn.execute(
+            "DELETE FROM index_costs WHERE document_id = %s AND profile = %s", (doc_id, profile)
+        )
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO chunks (id, section_id, document_id, corpus_id, profile, ordinal,"
@@ -200,7 +206,7 @@ def replace_chunks(
                         c.heading,
                         c.text,
                         c.context,
-                        c.heading + "\n" + c.text,
+                        c.index_text(),
                     )
                     for c in chunks
                 ],
@@ -236,7 +242,42 @@ def index_counts(conn: psycopg.Connection, doc_id: UUID, profile: str) -> IndexC
         "  WHERE s.document_id = %(doc)s),"
         " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s),"
         " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s"
-        "  AND embedding IS NULL)",
+        "  AND embedding IS NULL),"
+        " (SELECT count(*) FROM chunks WHERE document_id = %(doc)s AND profile = %(profile)s"
+        "  AND context IS NULL)",
         {"doc": doc_id, "profile": profile},
     ).fetchone()
     return IndexCounts(*row)
+
+
+def add_index_cost(
+    conn: psycopg.Connection,
+    doc_id: UUID,
+    profile: str,
+    kind: Literal["embed", "context"],
+    usage: Usage,
+) -> None:
+    """Add ``usage`` to the stored index cost of (document, profile, kind)."""
+    conn.execute(
+        "INSERT INTO index_costs (document_id, profile, kind, prompt_tokens,"
+        " completion_tokens, calls) VALUES (%s, %s, %s, %s, %s, %s) "
+        "ON CONFLICT (document_id, profile, kind) DO UPDATE SET "
+        "prompt_tokens = index_costs.prompt_tokens + EXCLUDED.prompt_tokens, "
+        "completion_tokens = index_costs.completion_tokens + EXCLUDED.completion_tokens, "
+        "calls = index_costs.calls + EXCLUDED.calls",
+        (doc_id, profile, kind, usage.prompt_tokens, usage.completion_tokens, usage.calls),
+    )
+
+
+def corpus_index_costs(conn: psycopg.Connection, corpus_id: str) -> dict[str, dict[str, Usage]]:
+    """Index cost of a corpus: profile -> kind -> usage summed over its documents."""
+    rows = conn.execute(
+        "SELECT c.profile, c.kind, sum(c.prompt_tokens), sum(c.completion_tokens), sum(c.calls) "
+        "FROM index_costs c JOIN documents d ON d.id = c.document_id "
+        "WHERE d.corpus_id = %s GROUP BY c.profile, c.kind",
+        (corpus_id,),
+    ).fetchall()
+    costs: dict[str, dict[str, Usage]] = {}
+    for profile, kind, prompt, completion, calls in rows:
+        costs.setdefault(profile, {})[kind] = Usage(int(prompt), int(completion), int(calls))
+    return costs

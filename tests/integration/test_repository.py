@@ -4,9 +4,12 @@ import pytest
 from kiwi.chunking import chunk_sections
 from kiwi.domain import Corpus, SectionRef, document_id
 from kiwi.errors import NotFoundError
+from kiwi.inference.base import Usage
 from kiwi.parsing.references import extract_refs
 from kiwi.store.repository import (
+    add_index_cost,
     chunks_missing_embedding,
+    corpus_index_costs,
     get_corpus,
     index_counts,
     load_raw,
@@ -143,3 +146,22 @@ def test_index_counts_track_whether_sections_match_current_content(conn, doc, gd
     assert (counts.refs, counts.chunks, counts.missing_embeddings) == (0, 0, 0)
     save_document(conn, doc, "gdpr", "file:x", "GDPR", "<html>new</html>", "hnew")
     assert not index_counts(conn, doc, "plain").up_to_date
+
+
+def test_replace_chunks_resets_costs_of_that_profile_only(conn, doc, gdpr_sections, gdpr_refs):
+    replace_sections(conn, doc, gdpr_sections, gdpr_refs)
+    chunks = chunk_sections(gdpr_sections, "gdpr", "GDPR", "plain")
+    replace_chunks(conn, doc, "plain", chunks, "it")
+    add_index_cost(conn, doc, "plain", "embed", Usage(10, 0, 1))
+    add_index_cost(conn, doc, "alt", "embed", Usage(5, 0, 1))
+    add_index_cost(conn, doc, "alt", "embed", Usage(5, 0, 1))
+    replace_chunks(conn, doc, "plain", chunks, "it")
+    assert corpus_index_costs(conn, "gdpr") == {"alt": {"embed": Usage(10, 0, 2)}}
+
+
+def test_chunk_index_text_with_and_without_context(gdpr_sections):
+    chunk = chunk_sections(gdpr_sections, "gdpr", "GDPR", "plain")[0]
+    plain = chunk.model_copy(update={"context": None})
+    assert plain.index_text() == chunk.heading + "\n" + chunk.text
+    ctx = chunk.model_copy(update={"context": "ctx"})
+    assert ctx.index_text() == chunk.heading + "\nctx\n" + chunk.text

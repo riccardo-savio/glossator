@@ -81,6 +81,10 @@ class Chunk(BaseModel):
     text: str
     context: str | None = None
 
+    def index_text(self) -> str:
+        """The text that is indexed (BM25 field and embedding input) for this chunk."""
+        return self.heading + "\n" + (self.context + "\n" if self.context else "") + self.text
+
 
 class ScoredChunk(BaseModel):
     chunk: Chunk

@@ -4,7 +4,7 @@ import pytest
 
 from kiwi.domain import Corpus
 from kiwi.errors import NotFoundError
-from kiwi.store.repository import upsert_corpus
+from kiwi.store.repository import corpus_index_costs, upsert_corpus
 from kiwi.workflows import ingest as ingest_module
 from kiwi.workflows.ingest import ingest_corpus_wf, ingest_document_wf
 
@@ -117,3 +117,23 @@ def test_reingest_skipped_when_only_monitoring_script_changes(
     second = ingest_document_wf("gdpr", source)
     assert second.skipped and second.embed_usage.calls == 0
     assert count(conn, "chunks") == first.chunks
+
+
+def test_second_profile_keeps_first_profile_chunks(dbos_runtime, conn, gdpr_fixture_source):
+    upsert_corpus(conn, Corpus(id="gdpr", name="GDPR", language="it"))
+    ingest_corpus_wf("gdpr", [gdpr_fixture_source], "plain")
+    q = "select count(*) from chunks where profile='plain' and embedding is not null"
+    before = conn.execute(q).fetchone()[0]
+    report = ingest_corpus_wf("gdpr", [gdpr_fixture_source], "alt")[0]
+    after = conn.execute(q).fetchone()[0]
+    assert before == after > 0
+    assert report.chunks == before and not report.skipped
+
+
+def test_index_costs_follow_embedding_usage(dbos_runtime, conn, gdpr_fixture_source):
+    upsert_corpus(conn, Corpus(id="gdpr", name="GDPR", language="it"))
+    report = ingest_corpus_wf("gdpr", [gdpr_fixture_source], "plain")[0]
+    costs = corpus_index_costs(conn, "gdpr")
+    assert costs["plain"]["embed"].prompt_tokens == report.embed_usage.prompt_tokens > 0
+    ingest_corpus_wf("gdpr", [gdpr_fixture_source], "plain")  # unchanged: skipped
+    assert corpus_index_costs(conn, "gdpr") == costs

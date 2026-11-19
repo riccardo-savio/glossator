@@ -120,6 +120,12 @@ def ingest(
         typer.echo(
             f"{source}: {r.sections} sections, {r.refs} refs, {r.chunks} chunks, "
             f"{r.embed_usage.prompt_tokens} embedding tokens"
+            + (
+                f", {r.context_usage.prompt_tokens}/{r.context_usage.completion_tokens}"
+                " context tokens"
+                if r.context_usage.calls > 0
+                else ""
+            )
             + (" (skipped: unchanged)" if r.skipped else "")
         )
 

@@ -18,6 +18,7 @@ from kiwi.parsing.references import extract_refs
 from kiwi.sources.eurlex import fetch_source
 from kiwi.store.repository import (
     IndexCounts,
+    add_index_cost,
     chunks_missing_embedding,
     get_corpus,
     index_counts,
@@ -39,6 +40,7 @@ class IngestReport:
     chunks: int
     embed_usage: Usage
     skipped: bool
+    context_usage: Usage = Usage()
 
 
 def _enclosing_article(key: str) -> str | None:
@@ -96,8 +98,10 @@ def embed_step(document_id: str, profile: str) -> Usage:
     usage = Usage()
     with open_connection() as conn:
         while batch := chunks_missing_embedding(conn, doc_id, profile, settings.embed_batch_size):
-            vectors, batch_usage = embedder.embed([c.heading + "\n" + c.text for c in batch])
-            set_embeddings(conn, [(c.id, v) for c, v in zip(batch, vectors, strict=True)])
+            vectors, batch_usage = embedder.embed([c.index_text() for c in batch])
+            with conn.transaction():
+                set_embeddings(conn, [(c.id, v) for c, v in zip(batch, vectors, strict=True)])
+                add_index_cost(conn, doc_id, profile, "embed", batch_usage)
             usage += batch_usage
     return usage
 
@@ -125,7 +129,12 @@ def ingest_document_wf(corpus_id: str, source: str, profile: str = "plain") -> I
             usage,
             skipped=not stored.missing_embeddings,
         )
-    sections, refs = parse_step(doc_id)
+    if stored.up_to_date and stored.sections:
+        # Sections are current (built for another profile): re-parsing would cascade-delete
+        # the chunks of every profile.
+        sections, refs = stored.sections, stored.refs
+    else:
+        sections, refs = parse_step(doc_id)
     chunks = chunk_step(doc_id, corpus_id, profile)
     usage = embed_step(doc_id, profile)
     return IngestReport(doc_id, sections, refs, chunks, usage, skipped=False)
