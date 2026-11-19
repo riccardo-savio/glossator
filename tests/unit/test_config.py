@@ -34,3 +34,16 @@ def test_settings_missing_embed_dim_fails(monkeypatch):
     monkeypatch.delenv("EMBED_DIM", raising=False)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("name", ["CONTEXT_CONCURRENCY", "EVAL_CONCURRENCY", "EVAL_RATE_LIMIT"])
+def test_settings_reject_zero_concurrency_and_rate_limit(monkeypatch, name):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/kiwi")
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
+    monkeypatch.setenv("EMBED_MODEL", "e")
+    monkeypatch.setenv("EMBED_DIM", "8")
+    monkeypatch.setenv(name, "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

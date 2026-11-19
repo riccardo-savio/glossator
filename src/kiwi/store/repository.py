@@ -340,6 +340,27 @@ def corpus_profile_chunks(conn: psycopg.Connection, corpus_id: str, profile: str
     return int(row[0])
 
 
+def corpus_has_source(conn: psycopg.Connection, corpus_id: str, source: str) -> bool:
+    """Whether a corpus has a document ingested from exactly this source."""
+    row = conn.execute(
+        "SELECT 1 FROM documents WHERE corpus_id = %s AND source = %s LIMIT 1", (corpus_id, source)
+    ).fetchone()
+    return row is not None
+
+
+def corpus_profile_incomplete(conn: psycopg.Connection, corpus_id: str, profile: str) -> int:
+    """Chunks of a corpus under a profile that are not fully indexed.
+
+    Missing an embedding, or (profile ``contextual``) missing a context.
+    """
+    row = conn.execute(
+        "SELECT count(*) FROM chunks WHERE corpus_id = %s AND profile = %s "
+        "AND (embedding IS NULL OR (%s AND context IS NULL))",
+        (corpus_id, profile, profile == "contextual"),
+    ).fetchone()
+    return int(row[0])
+
+
 def chunks_by_ids(conn: psycopg.Connection, ids: list[str]) -> list[Chunk]:
     """The chunks with these ids, in the order given; unknown ids are skipped."""
     if not ids:

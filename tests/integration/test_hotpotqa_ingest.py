@@ -25,3 +25,33 @@ def test_hotpotqa_ingest_from_cache(dbos_runtime, conn, data_dir, httpx_mock):
     assert conn.execute("select count(*) from sections where kind = 'passage'").fetchone()[0] == 4
     assert "follow_reference" not in capabilities_step("hotpot")
     assert httpx_mock.get_requests() == []
+
+
+def test_hotpotqa_benchmark_end_to_end(dbos_runtime, conn, data_dir):
+    from kiwi.eval.datasets import load_dataset, validate_dataset
+    from kiwi.eval.store import load_results
+    from kiwi.eval.workflow import EvalConfig, EvalSummary, eval_wf
+
+    target = cache_path(data_dir, 3)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIXTURE, target)
+    upsert_corpus(conn, Corpus(id="hotpot-e2e", name="HotpotQA", language="en"))
+    ingest_corpus_wf("hotpot-e2e", ["hotpotqa:3"])
+
+    dataset = load_dataset("hotpotqa:3", "hotpot-e2e", data_dir)
+    validate_dataset(conn, dataset)  # the parser's section keys match the dataset's gold keys
+    cfg = EvalConfig(
+        eval_id="hp-e2e",
+        dataset=dataset.name,
+        kind=dataset.kind,
+        strategies=["dense"],
+        profiles=["plain"],
+    )
+    assert eval_wf(cfg, dataset.items) == EvalSummary(
+        eval_id="hp-e2e", runs=len(dataset.items), failed=0
+    )
+    rows = load_results(conn, ["hp-e2e"])
+    assert len(rows) == len(dataset.items)
+    assert all(r.ok and r.exact_match is not None and r.f1 is not None for r in rows)
+    assert all(r.support_recall is not None for r in rows)
+    assert all(r.correct is None and r.faithful is None for r in rows)  # no judge on benchmarks

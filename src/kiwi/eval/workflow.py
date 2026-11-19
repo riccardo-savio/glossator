@@ -41,6 +41,9 @@ class EvalConfig(BaseModel):
     top_k: int = Field(default=8, ge=1)
     max_steps: int = Field(default=8, ge=1, le=30)
     max_tokens: int = Field(default=100_000, ge=1_000)
+    # Digest of the questions (and so of the --corpus filter): the same eval id with other
+    # questions is a different eval, not a resume.
+    items_sha256: str = ""
 
     @field_validator("strategies")
     @classmethod

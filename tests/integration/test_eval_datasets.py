@@ -7,7 +7,7 @@ from kiwi.domain import section_id
 from kiwi.errors import ConfigError, NotFoundError
 from kiwi.eval.datasets import EvalDataset, EvalItem, validate_dataset
 from kiwi.eval.draft import draft_questions
-from kiwi.store.repository import get_corpus
+from kiwi.store.repository import corpus_profile_incomplete, get_corpus
 from kiwi.store.sections import articles_with_references, section_keys, section_text_tree
 
 pytestmark = pytest.mark.integration
@@ -103,3 +103,24 @@ def test_draft_is_deterministic(conn, indexed_gdpr):
 def test_draft_json_roundtrip(conn, indexed_gdpr):
     items = draft_questions(conn, CitingChat(), get_corpus(conn, "gdpr"), n=2)
     assert [EvalItem.model_validate(json.loads(i.model_dump_json())) for i in items] == items
+
+
+def test_corpus_profile_incomplete_counts_unembedded_and_uncontexted(conn, indexed_gdpr):
+    assert corpus_profile_incomplete(conn, "gdpr", "plain") == 0
+    conn.execute("UPDATE chunks SET embedding = NULL WHERE id = (SELECT id FROM chunks LIMIT 1)")
+    assert corpus_profile_incomplete(conn, "gdpr", "plain") == 1
+    # a plain chunk has no context by design: only contextual chunks need one
+    conn.execute("UPDATE chunks SET embedding = '[1,0,0,0,0,0,0,0]' WHERE embedding IS NULL")
+    assert corpus_profile_incomplete(conn, "gdpr", "plain") == 0
+    conn.execute("UPDATE chunks SET profile = 'contextual'")
+    assert corpus_profile_incomplete(conn, "gdpr", "contextual") > 0
+    conn.execute("UPDATE chunks SET context = 'c'")
+    assert corpus_profile_incomplete(conn, "gdpr", "contextual") == 0
+
+
+def test_validate_hotpotqa_requires_the_source_document(conn, indexed_gdpr):
+    dataset = EvalDataset(name="hotpotqa:3", kind="benchmark", items=[it("q1", ["art-6"])])
+    with pytest.raises(ConfigError, match="kiwi ingest gdpr hotpotqa:3"):
+        validate_dataset(conn, dataset)
+    conn.execute("UPDATE documents SET source = 'hotpotqa:3'")
+    validate_dataset(conn, dataset)

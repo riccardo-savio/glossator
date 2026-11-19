@@ -4,6 +4,7 @@ An item names its gold sections by key; a retrieved section counts as gold when 
 gold section or one of its descendants (``gold_matches``).
 """
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Literal
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 from kiwi.errors import ConfigError
 from kiwi.parsing.hotpotqa import passage_key
 from kiwi.sources.hotpotqa import fetch_hotpotqa
-from kiwi.store.repository import get_corpus
+from kiwi.store.repository import corpus_has_source, get_corpus
 from kiwi.store.sections import section_keys
 
 DatasetKind = Literal["benchmark", "judged"]
@@ -34,6 +35,12 @@ class EvalDataset(BaseModel):
     name: str
     kind: DatasetKind
     items: list[EvalItem]
+
+
+def items_digest(items: list[EvalItem]) -> str:
+    """SHA-256 of the items' JSON, in dataset order: tells whether two evals ask the same."""
+    payload = json.dumps([i.model_dump() for i in items], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def gold_matches(gold_key: str, section_key: str) -> bool:
@@ -115,6 +122,14 @@ def load_dataset(spec: str, corpus_id: str | None, data_dir: Path) -> EvalDatase
 
 def validate_dataset(conn: psycopg.Connection, dataset: EvalDataset) -> None:
     """Check that every corpus exists and every gold key matches a section of its corpus."""
+    if dataset.kind == "benchmark" and dataset.name.startswith("hotpotqa:"):
+        for corpus in dict.fromkeys(i.corpus_id for i in dataset.items):
+            get_corpus(conn, corpus)  # NotFoundError
+            if not corpus_has_source(conn, corpus, dataset.name):
+                raise ConfigError(
+                    f"corpus {corpus!r} has no document from source {dataset.name!r}: "
+                    f"run kiwi ingest {corpus} {dataset.name}"
+                )
     keys: dict[str, set[str]] = {}
     for item in dataset.items:
         if item.corpus_id not in keys:

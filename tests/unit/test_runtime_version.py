@@ -29,3 +29,9 @@ def test_version_covers_dbos_release_and_replay_modules():
         "kiwi.domain",
         "kiwi.eval.workflow",
     } <= inputs.keys()
+
+
+def test_version_covers_modules_run_in_workflow_bodies():
+    from kiwi.workflows.runtime import VERSIONED_MODULES
+
+    assert {"kiwi.strategies.base", "kiwi.contextual"} <= set(VERSIONED_MODULES)
