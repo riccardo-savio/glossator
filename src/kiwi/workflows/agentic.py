@@ -28,6 +28,7 @@ from kiwi.inference.factory import get_chat_model, get_embedder
 from kiwi.store.repository import get_corpus
 from kiwi.store.sections import corpus_has_references
 from kiwi.strategies.base import AskRequest
+from kiwi.telemetry import genai_span
 from kiwi.workflows.runtime import current_settings, open_connection
 
 FINALIZE_MAX_CHUNKS = 20  # context blocks sent to the budget-exhausted answer
@@ -72,7 +73,8 @@ def agent_turn_step(messages: list[dict], tools: list[str]) -> TurnRecord:
 def tool_step(req: AskRequest, call: ToolCall, tools: list[str]) -> ToolOutcome:
     """Execute one tool call; input mistakes come back as an ``error: `` outcome."""
     settings = current_settings()
-    with open_connection() as conn:
+    attributes = {"gen_ai.tool.name": call.name, "gen_ai.tool.call.id": call.id}
+    with genai_span("execute_tool", call.name, attributes), open_connection() as conn:
         corpus = get_corpus(conn, req.corpus_id)
         return execute_tool(conn, call, corpus, req.profile, get_embedder(settings), tools)
 

@@ -6,6 +6,7 @@ from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 from kiwi.domain import ScoredChunk
 from kiwi.errors import ConfigError, InferenceError
+from kiwi.telemetry import rerank_span
 
 _TIMEOUT_S = 30.0
 
@@ -41,6 +42,10 @@ class LocalReranker:
     def score(self, query: str, texts: list[str]) -> list[float]:
         if not texts:
             return []
+        with rerank_span(self.model, len(texts)):
+            return self._score(query, texts)
+
+    def _score(self, query: str, texts: list[str]) -> list[float]:
         with self._load_lock:
             if self._encoder is None:
                 try:
@@ -70,6 +75,10 @@ class RemoteReranker:
     def score(self, query: str, texts: list[str]) -> list[float]:
         if not texts:
             return []
+        with rerank_span(self.model, len(texts)):
+            return self._score(query, texts)
+
+    def _score(self, query: str, texts: list[str]) -> list[float]:
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         body = {"model": self.model, "query": query, "documents": texts, "top_n": len(texts)}
         try:

@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     rerank_model: str = "jinaai/jina-reranker-v2-base-multilingual"
     rerank_base_url: str | None = None
     rerank_api_key: str = ""
+    otel_exporter_otlp_endpoint: str | None = Field(
+        default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
+    )
+    otel_service_name: str = Field(default="kiwi", validation_alias="OTEL_SERVICE_NAME")
     chat_factory: str | None = Field(default=None, validation_alias="KIWI_CHAT_FACTORY")
     embedder_factory: str | None = Field(default=None, validation_alias="KIWI_EMBEDDER_FACTORY")
     reranker_factory: str | None = Field(default=None, validation_alias="KIWI_RERANKER_FACTORY")

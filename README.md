@@ -99,6 +99,20 @@ as `rerank` in the timings; an empty retrieval skips it.
 - **Remote endpoint (`RERANK_PROVIDER=remote`).** Any service exposing a `/rerank`-compatible
   API (Jina/Cohere style); set `RERANK_BASE_URL`, `RERANK_MODEL` and `RERANK_API_KEY`.
 
+## Tracing
+
+kiwi emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
+`embeddings`, `execute_tool`, plus `rerank`), nested under DBOS's own workflow and step
+spans. Spans carry model names, token counts and tool names, never prompt or answer text.
+Tracing is off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set. To try it with Jaeger, started
+separately (it is not part of `docker-compose.yml`, which only runs Postgres):
+
+```bash
+docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
+# in .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+kiwi ask "..." --corpus gdpr --strategy agentic   # then open http://localhost:16686
+```
+
 ## Inspecting runs
 
 ```bash

@@ -48,7 +48,19 @@ def make_database(pg_url):
 
 
 @pytest.fixture(scope="session")
-def dbos_runtime(pg_url):
+def span_exporter():
+    """In-memory exporter on the process-wide tracer provider (installed once)."""
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from kiwi.telemetry import setup_tracing
+
+    exporter = InMemorySpanExporter()
+    assert setup_tracing(exporter=exporter)
+    return exporter
+
+
+@pytest.fixture(scope="session")
+def dbos_runtime(pg_url, span_exporter):
     """DBOS launched in-process on the test database, with the inference fakes.
 
     The settings are built from ``fake_env`` without leaking it into ``os.environ``.

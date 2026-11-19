@@ -4,6 +4,7 @@ from pydantic import ValidationError
 
 from kiwi.errors import ConfigError, InferenceError, LLMOutputError
 from kiwi.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
+from kiwi.telemetry import genai_span, record_usage
 
 _SNIPPET_CHARS = 200
 
@@ -15,6 +16,12 @@ def _client(base_url: str, api_key: str, http_client: httpx.Client | None) -> op
         api_key=api_key or "not-needed",
         max_retries=2,
         http_client=http_client,
+    )
+
+
+def _chat_span(model: str):
+    return genai_span(
+        "chat", model, {"gen_ai.provider.name": "openai", "gen_ai.request.model": model}
     )
 
 
@@ -35,6 +42,12 @@ class OpenAIChat:
         self._model = model
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
+        with _chat_span(self._model) as span:
+            result, usage = self._complete_json(messages, schema)
+            record_usage(span, usage)
+            return result, usage
+
+    def _complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
         response_format = {
             "type": "json_schema",
             "json_schema": {
@@ -75,6 +88,14 @@ class OpenAIChat:
         self, messages: list[dict], tools: list[ToolSpec]
     ) -> tuple[AssistantTurn, Usage]:
         """One tool-calling turn. No retry: the agent validates what comes back."""
+        with _chat_span(self._model) as span:
+            turn, usage = self._complete_tools(messages, tools)
+            record_usage(span, usage)
+            return turn, usage
+
+    def _complete_tools(
+        self, messages: list[dict], tools: list[ToolSpec]
+    ) -> tuple[AssistantTurn, Usage]:
         try:
             response = self._client.chat.completions.create(
                 model=self._model,
@@ -141,6 +162,16 @@ class OpenAIEmbedder:
         self._batch_size = batch_size
 
     def embed(self, texts: list[str]) -> tuple[list[list[float]], Usage]:
+        with genai_span(
+            "embeddings",
+            self._model,
+            {"gen_ai.provider.name": "openai", "gen_ai.request.model": self._model},
+        ) as span:
+            vectors, usage = self._embed(texts)
+            record_usage(span, usage)
+            return vectors, usage
+
+    def _embed(self, texts: list[str]) -> tuple[list[list[float]], Usage]:
         vectors: list[list[float]] = []
         usage = Usage()
         for start in range(0, len(texts), self._batch_size):

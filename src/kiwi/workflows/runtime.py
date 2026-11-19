@@ -23,6 +23,7 @@ from kiwi.config import Settings
 from kiwi.db.connection import connect
 from kiwi.db.migrate import check_embed_dim, migrate
 from kiwi.errors import ConfigError, KiwiError
+from kiwi.telemetry import setup_tracing, tracing_enabled
 
 APP_NAME = "kiwi"
 INGEST_QUEUE = "ingest"
@@ -99,14 +100,18 @@ def init_dbos(settings: Settings) -> None:
     # Set before launch: recovered workflows may start running steps right away.
     _settings = settings
     try:
-        DBOS(
-            config={
-                "name": APP_NAME,
-                "application_version": application_version(),
-                "system_database_url": settings.database_url,
-                "log_level": "WARNING",
-            }
-        )
+        # Before DBOS(): it reuses the global tracer provider, so its workflow and step
+        # spans become the parents of kiwi's GenAI spans.
+        setup_tracing(settings.otel_service_name, settings.otel_exporter_otlp_endpoint)
+        config: dict = {
+            "name": APP_NAME,
+            "application_version": application_version(),
+            "system_database_url": settings.database_url,
+            "log_level": "WARNING",
+        }
+        if tracing_enabled():
+            config |= {"enable_otlp": True, "otel_attribute_format": "semconv"}
+        DBOS(config=config)
         DBOS.launch()
         logging.getLogger("dbos").addFilter(_HideExpectedErrors())
         DBOS.register_queue(
