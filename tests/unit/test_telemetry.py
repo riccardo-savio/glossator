@@ -7,7 +7,7 @@ from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 from pydantic import BaseModel
 
-from kiwi.errors import InferenceError
+from kiwi.errors import InferenceError, LLMOutputError
 from kiwi.inference.openai_compat import OpenAIChat, OpenAIEmbedder
 from kiwi.inference.rerank import RemoteReranker
 from kiwi.telemetry import genai_span, setup_tracing, tracing_enabled
@@ -76,7 +76,7 @@ def test_embedding_span_records_usage(span_exporter):
 def test_failed_call_marks_span_error(span_exporter):
     span_exporter.clear()
     chat = OpenAIChat(
-        "http://llm/v1", "", "m", http_client=client(500, {"error": {"message": "x"}})
+        "http://llm/v1", "", "m", http_client=client(400, {"error": {"message": "x"}})
     )
     with pytest.raises(InferenceError):
         chat.complete_json([{"role": "user", "content": "q"}], RawAnswer)
@@ -118,3 +118,30 @@ def test_no_endpoint_no_tracing():
     code = "from kiwi.telemetry import setup_tracing; print(setup_tracing())"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.stdout.strip() == "False"
+
+
+def test_bad_model_output_does_not_leak_into_span_status(span_exporter):
+    span_exporter.clear()
+    payload = chat_payload()
+    payload["choices"][0]["message"]["content"] = "SECRET-MODEL-OUTPUT"
+    chat = OpenAIChat("http://llm/v1", "", "m", http_client=client(200, payload))
+    with pytest.raises(LLMOutputError):
+        chat.complete_json([{"role": "user", "content": "q"}], RawAnswer)
+    span = spans_named(span_exporter, "chat m")[-1]
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.attributes["error.type"] == "LLMOutputError"
+    assert "SECRET" not in (span.status.description or "")
+    assert "SECRET" not in str(dict(span.attributes))
+
+
+def test_complete_tools_records_usage(span_exporter):
+    span_exporter.clear()
+    payload = chat_payload()
+    payload["choices"][0]["message"]["content"] = "hi"
+    chat = OpenAIChat("http://llm/v1", "", "m", http_client=client(200, payload))
+    chat.complete_tools([{"role": "user", "content": "q"}], [])
+    (span,) = spans_named(span_exporter, "chat m")
+    assert (
+        span.attributes["gen_ai.usage.input_tokens"],
+        span.attributes["gen_ai.usage.output_tokens"],
+    ) == (11, 3)

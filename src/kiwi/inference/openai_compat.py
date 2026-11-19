@@ -1,3 +1,5 @@
+from typing import Literal
+
 import httpx
 import openai
 from pydantic import ValidationError
@@ -19,9 +21,9 @@ def _client(base_url: str, api_key: str, http_client: httpx.Client | None) -> op
     )
 
 
-def _chat_span(model: str):
+def _model_span(operation: Literal["chat", "embeddings"], model: str):
     return genai_span(
-        "chat", model, {"gen_ai.provider.name": "openai", "gen_ai.request.model": model}
+        operation, model, {"gen_ai.provider.name": "openai", "gen_ai.request.model": model}
     )
 
 
@@ -42,7 +44,7 @@ class OpenAIChat:
         self._model = model
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
-        with _chat_span(self._model) as span:
+        with _model_span("chat", self._model) as span:
             result, usage = self._complete_json(messages, schema)
             record_usage(span, usage)
             return result, usage
@@ -88,7 +90,7 @@ class OpenAIChat:
         self, messages: list[dict], tools: list[ToolSpec]
     ) -> tuple[AssistantTurn, Usage]:
         """One tool-calling turn. No retry: the agent validates what comes back."""
-        with _chat_span(self._model) as span:
+        with _model_span("chat", self._model) as span:
             turn, usage = self._complete_tools(messages, tools)
             record_usage(span, usage)
             return turn, usage
@@ -162,11 +164,7 @@ class OpenAIEmbedder:
         self._batch_size = batch_size
 
     def embed(self, texts: list[str]) -> tuple[list[list[float]], Usage]:
-        with genai_span(
-            "embeddings",
-            self._model,
-            {"gen_ai.provider.name": "openai", "gen_ai.request.model": self._model},
-        ) as span:
+        with _model_span("embeddings", self._model) as span:
             vectors, usage = self._embed(texts)
             record_usage(span, usage)
             return vectors, usage

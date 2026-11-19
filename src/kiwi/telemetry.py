@@ -25,7 +25,10 @@ def setup_tracing(
     endpoint: str | None = None,
     exporter: SpanExporter | None = None,
 ) -> bool:
-    """Install the global tracer provider; idempotent. Returns whether tracing is enabled."""
+    """Install the global tracer provider; idempotent. Returns whether tracing is enabled.
+
+    Once installed, later calls (even with different arguments) are ignored.
+    """
     global _enabled
     if _enabled:
         return True
@@ -63,7 +66,7 @@ def _span(name: str, kind: SpanKind, attributes: dict) -> Iterator[Span]:
             yield span
         except BaseException as exc:
             span.set_attribute("error.type", type(exc).__name__)
-            span.set_status(Status(StatusCode.ERROR, str(exc)[:200]))
+            span.set_status(Status(StatusCode.ERROR))
             raise
 
 
