@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.domain import Corpus
-from kiwi.sources.hotpotqa import cache_path
-from kiwi.store.repository import upsert_corpus
-from kiwi.workflows.agentic import capabilities_step
-from kiwi.workflows.ingest import ingest_corpus_wf
+from glossa.domain import Corpus
+from glossa.sources.hotpotqa import cache_path
+from glossa.store.repository import upsert_corpus
+from glossa.workflows.agentic import capabilities_step
+from glossa.workflows.ingest import ingest_corpus_wf
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "hotpotqa" / "rows.jsonl"
 
@@ -28,9 +28,9 @@ def test_hotpotqa_ingest_from_cache(dbos_runtime, conn, data_dir, httpx_mock):
 
 
 def test_hotpotqa_benchmark_end_to_end(dbos_runtime, conn, data_dir):
-    from kiwi.eval.datasets import load_dataset, validate_dataset
-    from kiwi.eval.store import load_results
-    from kiwi.eval.workflow import EvalConfig, EvalSummary, eval_wf
+    from glossa.eval.datasets import load_dataset, validate_dataset
+    from glossa.eval.store import load_results
+    from glossa.eval.workflow import EvalConfig, EvalSummary, eval_wf
 
     target = cache_path(data_dir, 3)
     target.parent.mkdir(parents=True, exist_ok=True)

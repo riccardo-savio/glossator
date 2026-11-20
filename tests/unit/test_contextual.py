@@ -2,14 +2,14 @@ import uuid
 
 from tests.fakes import ScriptedChat
 
-from kiwi.chunking import count_tokens
-from kiwi.contextual import (
+from glossa.chunking import count_tokens
+from glossa.contextual import (
     CONTEXT_MAX_CHARS,
     CONTEXT_WINDOW_TOKENS,
     context_windows,
     contextualize_chunk,
 )
-from kiwi.domain import Chunk
+from glossa.domain import Chunk
 
 
 def chunk(key: str, text: str) -> Chunk:

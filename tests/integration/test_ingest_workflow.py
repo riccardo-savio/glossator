@@ -2,11 +2,11 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.domain import Corpus
-from kiwi.errors import NotFoundError
-from kiwi.store.repository import corpus_index_costs, upsert_corpus
-from kiwi.workflows import ingest as ingest_module
-from kiwi.workflows.ingest import ingest_corpus_wf, ingest_document_wf
+from glossa.domain import Corpus
+from glossa.errors import NotFoundError
+from glossa.store.repository import corpus_index_costs, upsert_corpus
+from glossa.workflows import ingest as ingest_module
+from glossa.workflows.ingest import ingest_corpus_wf, ingest_document_wf
 
 FIXTURES = Path(__file__).parents[1] / "fixtures" / "eurlex"
 AIACT_SOURCE = f"file:{FIXTURES / 'aiact_excerpt.html'}"

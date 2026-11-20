@@ -1,12 +1,12 @@
 import pytest
 from tests.fakes import HashEmbedder, OverlapReranker, set_chat_override
 
-from kiwi.answer import NO_CONTEXT_ANSWER
-from kiwi.domain import Corpus
-from kiwi.errors import LLMOutputError, NotFoundError
-from kiwi.inference.rerank import rerank_chunks
-from kiwi.strategies.base import AskRequest, get_strategy
-from kiwi.workflows.ask import ask_wf
+from glossa.answer import NO_CONTEXT_ANSWER
+from glossa.domain import Corpus
+from glossa.errors import LLMOutputError, NotFoundError
+from glossa.inference.rerank import rerank_chunks
+from glossa.strategies.base import AskRequest, get_strategy
+from glossa.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +67,7 @@ def test_hybrid_rerank_returns_top_k_in_reranker_order(
 ):
     from dbos import DBOS
 
-    from kiwi.runs import get_run
+    from glossa.runs import get_run
 
     scripted_chat.responses = [{"answer": "ok", "citations": []}]
     req = AskRequest(question=QUESTION, corpus_id="gdpr", strategy="hybrid+rerank", top_k=3)

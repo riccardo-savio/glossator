@@ -1,13 +1,13 @@
 import uuid
 
-from kiwi.answer import (
+from glossa.answer import (
     NO_CONTEXT_ANSWER,
     SHORT_ANSWER_NOTE,
     RawAnswer,
     build_messages,
     validate_citations,
 )
-from kiwi.domain import Chunk, ScoredChunk
+from glossa.domain import Chunk, ScoredChunk
 
 
 def sc(name: str, heading: str = "H", text: str = "T") -> ScoredChunk:

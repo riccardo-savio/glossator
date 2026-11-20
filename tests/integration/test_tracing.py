@@ -1,8 +1,8 @@
 import pytest
 from tests.fakes import calls
 
-from kiwi.strategies.base import AskRequest
-from kiwi.workflows.ask import ask_wf
+from glossa.strategies.base import AskRequest
+from glossa.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 

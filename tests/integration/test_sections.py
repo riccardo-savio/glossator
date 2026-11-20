@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from kiwi.domain import document_id, section_id
-from kiwi.errors import NotFoundError
-from kiwi.store.sections import (
+from glossa.domain import document_id, section_id
+from glossa.errors import NotFoundError
+from glossa.store.sections import (
     ancestors,
     child_sections,
     corpus_has_references,

@@ -7,7 +7,7 @@ import pytest
 from psycopg import sql
 from testcontainers.community.postgres import PostgresContainer
 
-from kiwi.db.migrate import migrate
+from glossa.db.migrate import migrate
 
 # Must match the image pinned in docker-compose.yml.
 PARADEDB_IMAGE = "paradedb/paradedb:0.26.8-pg18"
@@ -35,7 +35,7 @@ def make_database(pg_url):
     created: list[str] = []
 
     def make() -> str:
-        name = f"kiwi_{uuid.uuid4().hex[:12]}"
+        name = f"glossa_{uuid.uuid4().hex[:12]}"
         with psycopg.connect(pg_url, autocommit=True) as c:
             c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         created.append(name)
@@ -52,7 +52,7 @@ def span_exporter():
     """In-memory exporter on the process-wide tracer provider (installed once)."""
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    from kiwi.telemetry import setup_tracing
+    from glossa.telemetry import setup_tracing
 
     exporter = InMemorySpanExporter()
     assert setup_tracing(exporter=exporter)
@@ -67,13 +67,13 @@ def dbos_runtime(pg_url, span_exporter, tmp_path_factory):
     """
     from tests.fakes import fake_env
 
-    from kiwi.config import Settings
-    from kiwi.workflows.runtime import init_dbos, shutdown_dbos
+    from glossa.config import Settings
+    from glossa.workflows.runtime import init_dbos, shutdown_dbos
 
     with pytest.MonkeyPatch.context() as mp:
         for key, value in fake_env(pg_url).items():
             mp.setenv(key, value)
-        mp.setenv("KIWI_DATA_DIR", str(tmp_path_factory.mktemp("kiwi-data")))
+        mp.setenv("GLOSSA_DATA_DIR", str(tmp_path_factory.mktemp("glossa-data")))
         settings = Settings(_env_file=None)
     init_dbos(settings)
     yield settings
@@ -82,7 +82,7 @@ def dbos_runtime(pg_url, span_exporter, tmp_path_factory):
 
 @pytest.fixture
 def data_dir(dbos_runtime) -> Path:
-    """The session's temporary KIWI_DATA_DIR."""
+    """The session's temporary GLOSSA_DATA_DIR."""
     return dbos_runtime.data_dir
 
 
@@ -100,8 +100,8 @@ def conn(pg_url):
 
 @pytest.fixture(scope="session")
 def gdpr_sections():
-    from kiwi.domain import build_sections, document_id
-    from kiwi.parsing.eurlex import parse_eurlex
+    from glossa.domain import build_sections, document_id
+    from glossa.parsing.eurlex import parse_eurlex
 
     html = (FIXTURES / "gdpr_excerpt.html").read_text()
     doc_id = document_id("gdpr", "file:tests/fixtures/eurlex/gdpr_excerpt.html")
@@ -112,10 +112,10 @@ def _index_corpus(conn, corpus_id: str, sections, source: str, title: str = "GDP
     """Insert corpus, document, sections, refs and embedded chunks (profile 'plain')."""
     from tests.fakes import HashEmbedder
 
-    from kiwi.chunking import chunk_sections
-    from kiwi.domain import Corpus, SectionRef, document_id, section_id
-    from kiwi.parsing.references import extract_refs
-    from kiwi.store.repository import (
+    from glossa.chunking import chunk_sections
+    from glossa.domain import Corpus, SectionRef, document_id, section_id
+    from glossa.parsing.references import extract_refs
+    from glossa.store.repository import (
         replace_chunks,
         replace_sections,
         save_document,
@@ -177,15 +177,15 @@ def scripted_chat():
 
 @pytest.fixture
 def empty_corpus_it(conn):
-    from kiwi.domain import Corpus
-    from kiwi.store.repository import upsert_corpus
+    from glossa.domain import Corpus
+    from glossa.store.repository import upsert_corpus
 
     upsert_corpus(conn, Corpus(id="vuoto", name="Vuoto", language="it"))
 
 
 @pytest.fixture
 def env_with_indexed_gdpr(make_database):
-    """Environment for ``kiwi`` subprocesses on a database of their own, with 'gdpr' ingested.
+    """Environment for ``glossa`` subprocesses on a database of their own, with 'gdpr' ingested.
 
     The in-process ``dbos_runtime`` never sees that database, so it cannot race the
     subprocesses to recover their workflows.
@@ -193,16 +193,16 @@ def env_with_indexed_gdpr(make_database):
     import os
 
     from tests.fakes import fake_env
-    from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, kiwi
+    from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, glossa
 
-    from kiwi.domain import Corpus
-    from kiwi.store.repository import upsert_corpus
+    from glossa.domain import Corpus
+    from glossa.store.repository import upsert_corpus
 
     url = make_database()
     with psycopg.connect(url, autocommit=True) as c:
         migrate(c, embed_dim=TEST_EMBED_DIM)
         upsert_corpus(c, Corpus(id="gdpr", name="GDPR", language="it"))
     env = {**os.environ, **fake_env(url), "PYTHONPATH": str(REPO_ROOT)}
-    p = kiwi("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
+    p = glossa("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
     assert p.returncode == 0, p.stdout + p.stderr
     return env

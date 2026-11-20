@@ -1,8 +1,8 @@
 import pytest
 
-from kiwi.eval.report import Prices, aggregate, render_markdown
-from kiwi.eval.store import EvalResultRow
-from kiwi.inference.base import Usage
+from glossa.eval.report import Prices, aggregate, render_markdown
+from glossa.eval.store import EvalResultRow
+from glossa.inference.base import Usage
 
 
 def row(**kw) -> EvalResultRow:

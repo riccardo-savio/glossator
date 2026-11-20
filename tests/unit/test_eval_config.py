@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from kiwi.eval.workflow import STRATEGIES, EvalConfig, child_run_id
+from glossa.eval.workflow import STRATEGIES, EvalConfig, child_run_id
 
 
 def cfg(**kw) -> EvalConfig:

@@ -3,8 +3,8 @@ import threading
 import psycopg
 import pytest
 
-from kiwi.db.migrate import MIGRATIONS_DIR, check_embed_dim, migrate
-from kiwi.errors import ConfigError
+from glossa.db.migrate import MIGRATIONS_DIR, check_embed_dim, migrate
+from glossa.errors import ConfigError
 
 
 @pytest.mark.integration

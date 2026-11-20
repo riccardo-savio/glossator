@@ -1,13 +1,13 @@
 """An eval killed mid-way resumes its runs without repeating the completed model calls.
 
-Real ``kiwi`` subprocesses on a database of their own (see test_ingest_crash_recovery.py).
+Real ``glossa`` subprocesses on a database of their own (see test_ingest_crash_recovery.py).
 """
 
 import json
 
 import psycopg
 import pytest
-from tests.helpers import GDPR_ITEMS, kiwi
+from tests.helpers import GDPR_ITEMS, glossa
 
 pytestmark = pytest.mark.integration
 
@@ -20,25 +20,25 @@ def test_eval_resumes_after_a_crash(env_with_indexed_gdpr, tmp_path):
     flag.touch()
     env = {
         **env_with_indexed_gdpr,
-        "KIWI_CHAT_FACTORY": "tests.fakes:crashing_chat_factory",
-        "KIWI_TEST_CHAT_LOG": str(log),
-        "KIWI_TEST_CRASH_FLAG": str(flag),
+        "GLOSSA_CHAT_FACTORY": "tests.fakes:crashing_chat_factory",
+        "GLOSSA_TEST_CHAT_LOG": str(log),
+        "GLOSSA_TEST_CRASH_FLAG": str(flag),
         "EVAL_CONCURRENCY": "1",
         # Die on the first model turn of the second question: the first one has completed.
-        "KIWI_TEST_CRASH_AT": str(TURNS_PER_RUN + 1),
+        "GLOSSA_TEST_CRASH_AT": str(TURNS_PER_RUN + 1),
     }
     # A queue worker uses the stored queue config for its first poll, and the ingest left
     # the default concurrency there: store EVAL_CONCURRENCY=1 before the eval starts.
-    stored = kiwi("runs", "recover", env=env)
+    stored = glossa("runs", "recover", env=env)
     assert stored.returncode == 0, stored.stdout + stored.stderr
 
     args = ("eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "agentic", "--name", "crash1")
-    crashed = kiwi(*args, env=env)
+    crashed = glossa(*args, env=env)
     assert crashed.returncode == 1, crashed.stdout + crashed.stderr
     assert not flag.exists()  # died on the first turn of gdpr-002
     assert len(log.read_text().splitlines()) == TURNS_PER_RUN + 1
 
-    recovered = kiwi("runs", "recover", env=env)
+    recovered = glossa("runs", "recover", env=env)
     assert recovered.returncode == 0, recovered.stdout + recovered.stderr
 
     with psycopg.connect(env["DATABASE_URL"]) as c:
@@ -50,10 +50,10 @@ def test_eval_resumes_after_a_crash(env_with_indexed_gdpr, tmp_path):
     # completed before the crash, was not asked again
     assert len(log.read_text().splitlines()) == 2 * TURNS_PER_RUN + 1
     first = json.loads(
-        kiwi("runs", "show", "crash1:gdpr-001:agentic:plain", "--json", env=env).stdout
+        glossa("runs", "show", "crash1:gdpr-001:agentic:plain", "--json", env=env).stdout
     )
     assert [s["name"] for s in first["steps"]].count("agent_turn_step") == TURNS_PER_RUN
 
-    again = kiwi(*args, env=env)
+    again = glossa(*args, env=env)
     assert again.returncode == 0, again.stdout + again.stderr
-    assert "eval crash1: 2 runs, 0 failed; see kiwi eval report crash1" in again.stdout
+    assert "eval crash1: 2 runs, 0 failed; see glossa eval report crash1" in again.stdout

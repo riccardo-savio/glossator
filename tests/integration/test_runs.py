@@ -5,13 +5,13 @@ import pytest
 from dbos import DBOS, SetWorkflowID
 from tests.fakes import calls
 
-from kiwi.domain import Corpus
-from kiwi.errors import NotFoundError
-from kiwi.runs import follow_run, get_run, list_runs, open_client
-from kiwi.store.repository import upsert_corpus
-from kiwi.strategies.base import AskRequest
-from kiwi.workflows.ask import ask_wf
-from kiwi.workflows.ingest import ingest_document_wf
+from glossa.domain import Corpus
+from glossa.errors import NotFoundError
+from glossa.runs import follow_run, get_run, list_runs, open_client
+from glossa.store.repository import upsert_corpus
+from glossa.strategies.base import AskRequest
+from glossa.workflows.ask import ask_wf
+from glossa.workflows.ingest import ingest_document_wf
 
 pytestmark = pytest.mark.integration
 

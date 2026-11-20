@@ -1,12 +1,12 @@
 import psycopg
 import pytest
 
-from kiwi.chunking import chunk_sections
-from kiwi.domain import Corpus, SectionRef, document_id
-from kiwi.errors import NotFoundError
-from kiwi.inference.base import Usage
-from kiwi.parsing.references import extract_refs
-from kiwi.store.repository import (
+from glossa.chunking import chunk_sections
+from glossa.domain import Corpus, SectionRef, document_id
+from glossa.errors import NotFoundError
+from glossa.inference.base import Usage
+from glossa.parsing.references import extract_refs
+from glossa.store.repository import (
     add_index_cost,
     chunks_missing_embedding,
     corpus_index_costs,

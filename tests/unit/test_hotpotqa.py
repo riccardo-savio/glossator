@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.errors import SourceError
-from kiwi.parsing.hotpotqa import parse_hotpotqa, passage_key
-from kiwi.sources.hotpotqa import ROWS_URL, cache_path, fetch_hotpotqa
-from kiwi.sources.registry import fetch_raw, has_legal_refs, parse_raw
+from glossa.errors import SourceError
+from glossa.parsing.hotpotqa import parse_hotpotqa, passage_key
+from glossa.sources.hotpotqa import ROWS_URL, cache_path, fetch_hotpotqa
+from glossa.sources.registry import fetch_raw, has_legal_refs, parse_raw
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "hotpotqa" / "rows.jsonl"
 PARAMS = {"dataset": "hotpotqa/hotpot_qa", "config": "distractor", "split": "validation"}

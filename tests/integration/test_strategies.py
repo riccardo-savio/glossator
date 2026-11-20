@@ -2,9 +2,9 @@ import pytest
 from pydantic import ValidationError
 from tests.fakes import HashEmbedder
 
-from kiwi.domain import Corpus
-from kiwi.errors import ConfigError
-from kiwi.strategies.base import AskRequest, get_strategy
+from glossa.domain import Corpus
+from glossa.errors import ConfigError
+from glossa.strategies.base import AskRequest, get_strategy
 
 pytestmark = pytest.mark.integration
 
@@ -51,7 +51,7 @@ def test_ask_request_validation():
 
 
 def test_hybrid_rerank_retrieves_candidate_pool(conn, indexed_gdpr):
-    from kiwi.strategies.simple import RERANK_CANDIDATES
+    from glossa.strategies.simple import RERANK_CANDIDATES
 
     chunks, usage = get_strategy("hybrid+rerank").retrieve(
         conn,

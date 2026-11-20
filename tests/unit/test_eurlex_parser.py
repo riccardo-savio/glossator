@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from kiwi.parsing.eurlex import content_fingerprint, parse_eurlex
+from glossa.parsing.eurlex import content_fingerprint, parse_eurlex
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "eurlex"
 

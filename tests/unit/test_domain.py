@@ -3,7 +3,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from kiwi.domain import (
+from glossa.domain import (
     Chunk,
     Corpus,
     ParsedDocument,

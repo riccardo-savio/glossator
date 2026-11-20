@@ -1,10 +1,10 @@
 import pytest
 from tests.fakes import HashEmbedder
 
-from kiwi.domain import Corpus
-from kiwi.retrieval import search_chunks
-from kiwi.store.repository import list_corpora
-from kiwi.strategies.base import AskRequest, get_strategy
+from glossa.domain import Corpus
+from glossa.retrieval import search_chunks
+from glossa.store.repository import list_corpora
+from glossa.strategies.base import AskRequest, get_strategy
 
 pytestmark = pytest.mark.integration
 

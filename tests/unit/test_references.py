@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.parsing.eurlex import parse_eurlex
-from kiwi.parsing.references import extract_refs
+from glossa.parsing.eurlex import parse_eurlex
+from glossa.parsing.references import extract_refs
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "eurlex"
 

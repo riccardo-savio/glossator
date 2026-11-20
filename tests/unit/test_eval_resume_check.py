@@ -1,11 +1,11 @@
-"""``eval run`` refuses to wait for an unfinished eval that another kiwi version started."""
+"""``eval run`` refuses to wait for an unfinished eval that another glossa version started."""
 
 from types import SimpleNamespace
 
 import pytest
 
-from kiwi import cli
-from kiwi.errors import ConfigError
+from glossa import cli
+from glossa.errors import ConfigError
 
 
 @pytest.fixture(autouse=True)
@@ -15,7 +15,7 @@ def current_version(monkeypatch):
 
 @pytest.mark.parametrize("status", ["PENDING", "ENQUEUED"])
 def test_unfinished_eval_of_another_version_is_refused(status):
-    with pytest.raises(ConfigError, match="another kiwi version.*new --name"):
+    with pytest.raises(ConfigError, match="another glossa version.*new --name"):
         cli._ensure_resumable("e1", SimpleNamespace(status=status, app_version="v1"))
 
 

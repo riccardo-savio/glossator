@@ -1,4 +1,4 @@
-"""`kiwi serve` as a real subprocess: DBOS must launch before uvicorn's event loop starts."""
+"""`glossa serve` as a real subprocess: DBOS must launch before uvicorn's event loop starts."""
 
 import json
 import os
@@ -21,19 +21,19 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-# `create_app` served by a plain uvicorn, without `kiwi serve` launching DBOS first: the
+# `create_app` served by a plain uvicorn, without `glossa serve` launching DBOS first: the
 # app's own lifespan must start DBOS.
 STANDALONE_APP = (
-    "import sys, uvicorn; from kiwi.config import get_settings; "
-    "from kiwi.http_api import create_app; "
+    "import sys, uvicorn; from glossa.config import get_settings; "
+    "from glossa.http_api import create_app; "
     "uvicorn.run(create_app(get_settings()), host='127.0.0.1', port=int(sys.argv[1]))"
 )
 
 
 @pytest.mark.parametrize(
     "command",
-    [["kiwi", "serve", "--port"], ["python", "-c", STANDALONE_APP]],
-    ids=["kiwi-serve", "standalone-create-app"],
+    [["glossa", "serve", "--port"], ["python", "-c", STANDALONE_APP]],
+    ids=["glossa-serve", "standalone-create-app"],
 )
 def test_serve_starts_and_answers_an_agentic_ask(make_database, command):
     env = {**os.environ, **fake_env(make_database()), "PYTHONPATH": str(REPO_ROOT)}
@@ -55,13 +55,13 @@ def test_serve_starts_and_answers_an_agentic_ask(make_database, command):
         try:
             deadline = time.monotonic() + 60
             while True:
-                assert server.poll() is None, f"kiwi serve exited: {server.stdout.read()}"
+                assert server.poll() is None, f"glossa serve exited: {server.stdout.read()}"
                 try:
                     if httpx.get(f"{base}/runs", timeout=2).status_code == 200:
                         break
                 except httpx.TransportError:
                     pass
-                assert time.monotonic() < deadline, "kiwi serve did not start within 60 s"
+                assert time.monotonic() < deadline, "glossa serve did not start within 60 s"
                 time.sleep(0.5)
 
             accepted = httpx.post(

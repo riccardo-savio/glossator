@@ -1,11 +1,11 @@
 import pytest
 from tests.fakes import calls
 
-from kiwi.answer import NO_CONTEXT_ANSWER, SHORT_ANSWER_NOTE
-from kiwi.domain import chunk_id, section_id
-from kiwi.errors import LLMOutputError
-from kiwi.strategies.base import AskRequest
-from kiwi.workflows.ask import ask_wf
+from glossa.answer import NO_CONTEXT_ANSWER, SHORT_ANSWER_NOTE
+from glossa.domain import chunk_id, section_id
+from glossa.errors import LLMOutputError
+from glossa.strategies.base import AskRequest
+from glossa.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 

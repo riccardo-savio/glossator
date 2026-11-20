@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.errors import ConfigError
-from kiwi.eval.datasets import gold_matches, load_dataset
-from kiwi.parsing.hotpotqa import passage_key
-from kiwi.sources.hotpotqa import cache_path
+from glossa.errors import ConfigError
+from glossa.eval.datasets import gold_matches, load_dataset
+from glossa.parsing.hotpotqa import passage_key
+from glossa.sources.hotpotqa import cache_path
 
 HOTPOT = Path(__file__).parents[1] / "fixtures" / "hotpotqa" / "rows.jsonl"
 GDPR_ITEMS = Path(__file__).parents[1] / "fixtures" / "eval" / "gdpr_items.jsonl"

@@ -3,15 +3,15 @@ from pathlib import Path
 
 import pytest
 
-from kiwi.chunking import chunk_sections, count_tokens
-from kiwi.domain import (
+from glossa.chunking import chunk_sections, count_tokens
+from glossa.domain import (
     ParsedDocument,
     Section,
     build_sections,
     document_id,
     section_id,
 )
-from kiwi.parsing.eurlex import parse_eurlex
+from glossa.parsing.eurlex import parse_eurlex
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "eurlex"
 

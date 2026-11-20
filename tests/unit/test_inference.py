@@ -6,17 +6,17 @@ import pytest
 from pydantic import BaseModel
 from tests.fakes import CitingChat, HashEmbedder, ScriptedChat
 
-from kiwi.config import Settings
-from kiwi.errors import (
+from glossa.config import Settings
+from glossa.errors import (
     ConfigError,
     InferenceError,
     LLMOutputError,
     NotFoundError,
     SourceError,
 )
-from kiwi.inference.base import AssistantTurn, ToolCall, ToolSpec, Usage, tool_message
-from kiwi.inference.factory import _load, get_chat_model, get_embedder
-from kiwi.inference.openai_compat import OpenAIChat, OpenAIEmbedder
+from glossa.inference.base import AssistantTurn, ToolCall, ToolSpec, Usage, tool_message
+from glossa.inference.factory import _load, get_chat_model, get_embedder
+from glossa.inference.openai_compat import OpenAIChat, OpenAIEmbedder
 
 
 class Answer(BaseModel):
@@ -161,8 +161,8 @@ def settings_with(**overrides) -> Settings:
 
 def test_factory_override():
     s = settings_with(
-        KIWI_EMBEDDER_FACTORY="tests.fakes:fake_embedder_factory",
-        KIWI_CHAT_FACTORY="tests.fakes:fake_chat_factory",
+        GLOSSA_EMBEDDER_FACTORY="tests.fakes:fake_embedder_factory",
+        GLOSSA_CHAT_FACTORY="tests.fakes:fake_chat_factory",
     )
     emb = get_embedder(s)
     assert isinstance(emb, HashEmbedder) and emb.dim == 8
@@ -290,7 +290,7 @@ def test_embedder_wrong_vector_count_raises_inference_error():
 @pytest.mark.parametrize(
     "cls", [InferenceError, LLMOutputError, ConfigError, SourceError, NotFoundError]
 )
-def test_kiwi_errors_survive_pickle(cls):
+def test_glossa_errors_survive_pickle(cls):
     err = roundtrip(cls("something broke"))
     assert type(err) is cls and str(err) == "something broke"
 

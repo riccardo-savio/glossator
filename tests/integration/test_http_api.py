@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from tests.fakes import calls
 
-from kiwi.http_api import create_app
+from glossa.http_api import create_app
 
 pytestmark = pytest.mark.integration
 

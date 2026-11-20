@@ -1,6 +1,6 @@
-from kiwi.agent.prompt import NUDGE, build_agent_messages
-from kiwi.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, build_messages
-from kiwi.domain import Corpus
+from glossa.agent.prompt import NUDGE, build_agent_messages
+from glossa.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, build_messages
+from glossa.domain import Corpus
 
 CORPUS = Corpus(id="gdpr", name="GDPR", language="it")
 

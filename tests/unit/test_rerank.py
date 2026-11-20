@@ -6,12 +6,12 @@ import pytest
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 from tests.fakes import OverlapReranker
 
-from kiwi.config import Settings
-from kiwi.domain import Chunk, ScoredChunk
-from kiwi.errors import ConfigError, InferenceError
-from kiwi.inference import rerank
-from kiwi.inference.factory import get_reranker
-from kiwi.inference.rerank import LocalReranker, RemoteReranker, rerank_chunks
+from glossa.config import Settings
+from glossa.domain import Chunk, ScoredChunk
+from glossa.errors import ConfigError, InferenceError
+from glossa.inference import rerank
+from glossa.inference.factory import get_reranker
+from glossa.inference.rerank import LocalReranker, RemoteReranker, rerank_chunks
 
 DEFAULT_MODEL = Settings.model_fields["rerank_model"].default
 
@@ -32,7 +32,7 @@ def scored(text: str) -> ScoredChunk:
 
 def settings(monkeypatch, **extra) -> Settings:
     env = {
-        "DATABASE_URL": "postgresql://u:p@localhost:5432/kiwi",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossa",
         "LLM_BASE_URL": "http://llm/v1",
         "LLM_MODEL": "m",
         "EMBED_BASE_URL": "http://emb/v1",
@@ -180,5 +180,5 @@ def test_get_reranker_remote_requires_base_url(monkeypatch):
 def test_get_reranker_local_is_memoized_and_factory_override_wins(monkeypatch):
     s = settings(monkeypatch)
     assert get_reranker(s) is get_reranker(s)
-    s = settings(monkeypatch, KIWI_RERANKER_FACTORY="tests.fakes:fake_reranker_factory")
+    s = settings(monkeypatch, GLOSSA_RERANKER_FACTORY="tests.fakes:fake_reranker_factory")
     assert isinstance(get_reranker(s), OverlapReranker)

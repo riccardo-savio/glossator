@@ -3,12 +3,12 @@ import json
 import pytest
 from tests.fakes import CitingChat
 
-from kiwi.domain import section_id
-from kiwi.errors import ConfigError, NotFoundError
-from kiwi.eval.datasets import EvalDataset, EvalItem, validate_dataset
-from kiwi.eval.draft import draft_questions
-from kiwi.store.repository import corpus_profile_incomplete, get_corpus
-from kiwi.store.sections import articles_with_references, section_keys, section_text_tree
+from glossa.domain import section_id
+from glossa.errors import ConfigError, NotFoundError
+from glossa.eval.datasets import EvalDataset, EvalItem, validate_dataset
+from glossa.eval.draft import draft_questions
+from glossa.store.repository import corpus_profile_incomplete, get_corpus
+from glossa.store.sections import articles_with_references, section_keys, section_text_tree
 
 pytestmark = pytest.mark.integration
 
@@ -120,7 +120,7 @@ def test_corpus_profile_incomplete_counts_unembedded_and_uncontexted(conn, index
 
 def test_validate_hotpotqa_requires_the_source_document(conn, indexed_gdpr):
     dataset = EvalDataset(name="hotpotqa:3", kind="benchmark", items=[it("q1", ["art-6"])])
-    with pytest.raises(ConfigError, match="kiwi ingest gdpr hotpotqa:3"):
+    with pytest.raises(ConfigError, match="glossa ingest gdpr hotpotqa:3"):
         validate_dataset(conn, dataset)
     conn.execute("UPDATE documents SET source = 'hotpotqa:3'")
     validate_dataset(conn, dataset)

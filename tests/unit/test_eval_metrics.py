@@ -1,6 +1,6 @@
 import pytest
 
-from kiwi.eval.metrics import (
+from glossa.eval.metrics import (
     citation_validity,
     dbos_overhead_ms,
     exact_match,

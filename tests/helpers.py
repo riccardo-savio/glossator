@@ -1,4 +1,4 @@
-"""Helpers shared by the tests that drive real ``kiwi`` subprocesses."""
+"""Helpers shared by the tests that drive real ``glossa`` subprocesses."""
 
 import subprocess
 from pathlib import Path
@@ -8,10 +8,10 @@ GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_e
 GDPR_ITEMS = REPO_ROOT / "tests" / "fixtures" / "eval" / "gdpr_items.jsonl"
 
 
-def kiwi(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    """Run the ``kiwi`` CLI in a subprocess from the repository root."""
+def glossa(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
+    """Run the ``glossa`` CLI in a subprocess from the repository root."""
     return subprocess.run(
-        ["uv", "run", "--no-sync", "kiwi", *args],
+        ["uv", "run", "--no-sync", "glossa", *args],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,

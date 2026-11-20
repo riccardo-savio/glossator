@@ -1,6 +1,6 @@
-# kiwi
+# glossa
 
-kiwi is a durable agentic RAG engine built on [DBOS](https://docs.dbos.dev) and a single
+glossa is a durable agentic RAG engine built on [DBOS](https://docs.dbos.dev) and a single
 [ParadeDB](https://www.paradedb.com) Postgres instance. Ingestion and question answering run
 as resumable workflows: if the process dies mid-run, the next start picks up from the last
 completed step instead of redoing (and re-paying for) the work. Hybrid retrieval (dense
@@ -19,37 +19,37 @@ Requirements: Python 3.13+, [uv](https://docs.astral.sh/uv/), Docker.
 uv sync
 docker compose up -d              # ParadeDB on localhost:5432
 cp .env.example .env              # then edit the model endpoints
-uv run kiwi db init               # create the schema, check EMBED_DIM
+uv run glossa db init               # create the schema, check EMBED_DIM
 
-uv run kiwi corpus create gdpr --name "GDPR" --lang it
-uv run kiwi corpus create aiact --name "AI Act" --lang it
-uv run kiwi ingest gdpr eurlex:32016R0679
-uv run kiwi ingest aiact eurlex:32024R1689
+uv run glossa corpus create gdpr --name "GDPR" --lang it
+uv run glossa corpus create aiact --name "AI Act" --lang it
+uv run glossa ingest gdpr eurlex:32016R0679
+uv run glossa ingest aiact eurlex:32024R1689
 
-uv run kiwi ask gdpr "Quali sono le basi giuridiche del trattamento?"
-uv run kiwi ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
+uv run glossa ask gdpr "Quali sono le basi giuridiche del trattamento?"
+uv run glossa ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
 ```
 
-`kiwi ask` prints the answer, the numbered citations with their headings, any citations
+`glossa ask` prints the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
 Options: `--strategy hybrid|hybrid+rerank|dense|agentic`, `--top-k N`, `--max-steps N`, `--max-tokens N`.
-Every ask is a durable run: `kiwi ask` prints `run <run_id>` and one line per completed step
+Every ask is a durable run: `glossa ask` prints `run <run_id>` and one line per completed step
 on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 
 If EUR-Lex blocks the download, save the act's HTML from the EUR-Lex site and ingest it
-from disk: `kiwi ingest gdpr file:/path/to/act.html`.
+from disk: `glossa ingest gdpr file:/path/to/act.html`.
 
 To try the engine on a multi-hop QA benchmark instead of legal text, ingest the first
 questions of HotpotQA (distractor, validation) as one document of Wikipedia passages:
-`kiwi corpus create hotpot --name HotpotQA --lang en` and `kiwi ingest hotpot hotpotqa:300`
+`glossa corpus create hotpot --name HotpotQA --lang en` and `glossa ingest hotpot hotpotqa:300`
 (up to 2000). The rows are downloaded from the Hugging Face datasets-server and cached under
-`KIWI_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
+`GLOSSA_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
 path the error message shows.
 
 To write evaluation questions for a legal corpus, let the LLM draft candidates and review
 each one by hand (the draft is a starting point, not ground truth):
-`kiwi eval draft gdpr --n 30 --seed 0 --out draft.jsonl`. Each JSONL line is an item with
+`glossa eval draft gdpr --n 30 --seed 0 --out draft.jsonl`. Each JSONL line is an item with
 `id`, `corpus_id`, `question`, `reference_answer`, `gold_section_keys` (e.g. `["art-6"]`;
 a gold key also matches its paragraphs and points) and `tags`. About half the drafts need
 two articles linked by a cross-reference.
@@ -58,7 +58,7 @@ Cross-reference extraction and chunk headings ("Considerando", "paragrafo") curr
 support Italian EUR-Lex texts only, so use `--lang it`. Ask questions in the corpus
 language: BM25 uses the corpus language's stemmer.
 
-After any interruption (a crash or Ctrl-C), run `kiwi ingest --recover-only` before
+After any interruption (a crash or Ctrl-C), run `glossa ingest --recover-only` before
 starting new ingests: it finishes the workflows left pending and exits non-zero if any of
 them failed.
 
@@ -79,7 +79,7 @@ tokens the run may spend. When either budget runs out the agent is made to answe
 it has, and the result says `note: budget exhausted, the answer may be incomplete`.
 
 ```bash
-uv run kiwi ask aiact "Un sistema di identificazione biometrica remota è ad alto rischio? \
+uv run glossa ask aiact "Un sistema di identificazione biometrica remota è ad alto rischio? \
 Quali obblighi ha il fornitore?" --strategy agentic
 ```
 
@@ -89,7 +89,7 @@ obligations. The agentic strategy needs a chat model with tool calling.
 
 ## Contextual retrieval
 
-`kiwi ingest <corpus> <source> --profile contextual` indexes each chunk together with a
+`glossa ingest <corpus> <source> --profile contextual` indexes each chunk together with a
 short LLM-written context (1-2 sentences, in the corpus language) that situates it in its
 document: the model sees the chunk plus the text of its top-level section (article, recital,
 annex), capped at 2000 tokens. The context feeds both the BM25 field and the embedding.
@@ -98,7 +98,7 @@ The cost is one LLM call per chunk, run `CONTEXT_CONCURRENCY` at a time. Generat
 durable and resumable: each context is saved as soon as it arrives, and a restarted ingestion
 only generates the missing ones. Token costs are printed by `ingest` and stored per profile.
 Both profiles can coexist on the same documents; compare them on your own questions with
-`kiwi eval`. Ask against the contextual index with `kiwi ask <corpus> "..." --profile
+`glossa eval`. Ask against the contextual index with `glossa ask <corpus> "..." --profile
 contextual` (or `profile` in the MCP `ask` tool); it combines with every strategy and needs
 a corpus ingested with that profile.
 
@@ -118,13 +118,13 @@ as `rerank` in the timings; an empty retrieval skips it.
 
 ## Evaluation
 
-`kiwi eval run DATASET` asks every question of a dataset with each strategy and index
+`glossa eval run DATASET` asks every question of a dataset with each strategy and index
 profile, and scores each answer. `DATASET` is `hotpotqa:<n>` (a benchmark: needs `--corpus`,
 the corpus the same `hotpotqa:<n>` was ingested into) or `file:<path>` (a JSONL of reviewed
-items, see `kiwi eval draft`; `--corpus` keeps only that corpus's items).
+items, see `glossa eval draft`; `--corpus` keeps only that corpus's items).
 
 ```bash
-uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
+uv run glossa eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   --strategy agentic --profile plain --profile contextual --name eu-law-1
 ```
 
@@ -132,7 +132,7 @@ uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run.
 - Before anything runs, the dataset is checked against the corpora (gold sections exist,
   each corpus has chunks for each profile) and every ask it implies is validated.
-- Each question × strategy × profile is an ordinary `ask` run (see `kiwi runs`), with the
+- Each question × strategy × profile is an ordinary `ask` run (see `glossa runs`), with the
   id `<eval>:<question>:<strategy>:<profile>`, started on the `eval` queue:
   `EVAL_CONCURRENCY` runs at a time (default 2) and at most `EVAL_RATE_LIMIT` runs started
   per minute (default: no limit).
@@ -143,15 +143,15 @@ uv run kiwi eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   recorded with its error and the eval goes on; a run whose judge call fails keeps its other
   scores and is counted as `unjudged` in the final line.
 
-The eval itself is a durable workflow: after a crash, `kiwi runs recover` resumes it, and
+The eval itself is a durable workflow: after a crash, `glossa runs recover` resumes it, and
 completed runs and model calls are not repeated. `--name` defaults to the dataset name plus
 a timestamp; running the same `--name` again reports the finished eval instead of rerunning
 it (a different configuration or different questions under the same name is an error).
 Failed runs are recorded permanently under that name: running it again returns the same
-failures, so use a new `--name` to retry. An unfinished eval started by another kiwi
+failures, so use a new `--name` to retry. An unfinished eval started by another glossa
 version cannot be resumed (use a new `--name`).
 
-While `kiwi eval run` is running (it can take hours), do not run any other command that
+While `glossa eval run` is running (it can take hours), do not run any other command that
 launches DBOS (`ask`, `ingest`, `mcp`, `serve`, `runs recover`) against the same database:
 it would take over the eval's in-flight runs and repeat model calls.
 
@@ -159,11 +159,11 @@ Prepare the corpora first, with the profiles you want to compare (`contextual` c
 model call per passage or chunk, so use a smaller `n` for HotpotQA):
 
 ```bash
-kiwi corpus create hotpot --name HotpotQA --lang en
-kiwi ingest hotpot hotpotqa:300 --profile plain
-kiwi ingest hotpot hotpotqa:300 --profile contextual
-kiwi ingest gdpr <source> --profile contextual     # likewise for aiact
-kiwi eval run hotpotqa:300 --corpus hotpot --profile plain --profile contextual
+glossa corpus create hotpot --name HotpotQA --lang en
+glossa ingest hotpot hotpotqa:300 --profile plain
+glossa ingest hotpot hotpotqa:300 --profile contextual
+glossa ingest gdpr <source> --profile contextual     # likewise for aiact
+glossa eval run hotpotqa:300 --corpus hotpot --profile plain --profile contextual
 ```
 
 For HotpotQA the asks use `answer_format="short"`, so exact match and F1 against the
@@ -174,8 +174,8 @@ about one second to apply after launch.
 ### Reports
 
 ```bash
-kiwi eval list                                   # created, id, dataset, rows
-kiwi eval report [EVAL_ID]... [--price-in USD --price-out USD] [--out report.md]
+glossa eval list                                   # created, id, dataset, rows
+glossa eval report [EVAL_ID]... [--price-in USD --price-out USD] [--out report.md]
 ```
 
 Without ids, the latest eval is reported; several ids are merged into one table. The first
@@ -210,7 +210,7 @@ have not been done yet.
 
 ## Tracing
 
-kiwi emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
+glossa emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
 `embeddings`, `execute_tool`, plus `rerank`), nested under DBOS's own workflow and step
 spans. Spans carry model names, token counts and tool names, never prompt or answer text. DBOS's own step and workflow spans, however, carry the text of an
 error as their ERROR status, and an invalid-model-output error includes up to 200
@@ -221,30 +221,30 @@ separately (it is not part of `docker-compose.yml`, which only runs Postgres):
 ```bash
 docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
 # in .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-kiwi ask gdpr "..." --strategy agentic   # then open http://localhost:16686
+glossa ask gdpr "..." --strategy agentic   # then open http://localhost:16686
 ```
 
 ## Inspecting runs
 
 ```bash
-uv run kiwi runs list [--limit 20] [--json]   # recent runs: time, status, strategy, tokens, id
-uv run kiwi runs show <run_id> [--json]       # question, numbered steps, then the result
-uv run kiwi runs recover                      # finish runs left pending by a crash
+uv run glossa runs list [--limit 20] [--json]   # recent runs: time, status, strategy, tokens, id
+uv run glossa runs show <run_id> [--json]       # question, numbered steps, then the result
+uv run glossa runs recover                      # finish runs left pending by a crash
 ```
 
 `runs list` and `runs show` only read the DBOS tables; they never resume anything, so a run
-left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `kiwi runs recover`
-(the same as `kiwi ingest --recover-only`): the run resumes from its last completed step,
+left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `glossa runs recover`
+(the same as `glossa ingest --recover-only`): the run resumes from its last completed step,
 and model calls and tool calls already checkpointed are not repeated. Runs left pending by a
-different kiwi version (changed workflow or agent code, or another DBOS release) are not
+different glossa version (changed workflow or agent code, or another DBOS release) are not
 recovered automatically.
 
 ## MCP server
 
-`kiwi mcp` serves kiwi to MCP clients over stdio. To use it from Claude Code:
+`glossa mcp` serves glossa to MCP clients over stdio. To use it from Claude Code:
 
 ```bash
-claude mcp add kiwi -- uv --directory /path/to/kiwi run kiwi mcp
+claude mcp add glossa -- uv --directory /path/to/glossa run glossa mcp
 ```
 
 Tools:
@@ -257,18 +257,18 @@ Tools:
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
-While `kiwi mcp` is running, do not run `kiwi ask`, `kiwi ingest` or `kiwi runs recover`
+While `glossa mcp` is running, do not run `glossa ask`, `glossa ingest` or `glossa runs recover`
 from other terminals: they launch DBOS and take over in-flight runs, repeating model
-calls. `kiwi runs list|show`, `db init` and `corpus create` are safe.
+calls. `glossa runs list|show`, `db init` and `corpus create` are safe.
 
 ## HTTP API
 
-`kiwi serve` starts the HTTP API on `127.0.0.1:8000` (`--host`, `--port`). There is no
+`glossa serve` starts the HTTP API on `127.0.0.1:8000` (`--host`, `--port`). There is no
 authentication, so keep it on localhost. `POST /ask` returns a run id immediately; poll the run
 or stream its steps.
 
 ```bash
-uv run kiwi serve
+uv run glossa serve
 
 curl -s -X POST localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Quando serve il consenso?", "corpus_id": "gdpr", "strategy": "agentic"}'
@@ -283,9 +283,9 @@ The event stream emits one `step` event per completed step, then a `done` event 
 run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus
 or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
 
-While `kiwi serve` is running, do not run `kiwi ask`, `kiwi ingest` or `kiwi runs recover`
+While `glossa serve` is running, do not run `glossa ask`, `glossa ingest` or `glossa runs recover`
 from other terminals: they launch DBOS and take over in-flight runs, repeating model
-calls. `kiwi runs list|show`, `db init` and `corpus create` are safe.
+calls. `glossa runs list|show`, `db init` and `corpus create` are safe.
 
 ## Configuration
 
@@ -295,13 +295,13 @@ See `.env.example`; every variable is documented there.
   output. The embedding endpoint must return vectors of exactly `EMBED_DIM` dimensions.
   `EMBED_DIM` is fixed when the schema is created; a mismatch is an error, not a migration.
 - API keys may be empty for local endpoints such as Ollama.
-- Run one kiwi process per database at a time. DBOS identifies the executor by a shared id,
+- Run one glossa process per database at a time. DBOS identifies the executor by a shared id,
   so a second concurrent process can re-run the first one's in-flight workflows.
 
 ## Layout
 
 ```
-src/kiwi/
+src/glossa/
   cli.py          Typer CLI (db, corpus, ingest, ask, runs, eval, mcp, serve)
   telemetry.py    OpenTelemetry setup and GenAI spans
   mcp_server.py   MCP server (ask, search, list_corpora tools)
@@ -337,5 +337,5 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 
 ## License
 
-kiwi's code is MIT licensed. The `paradedb/paradedb` image used for the database ships
-`pg_search`, which is AGPL licensed; it runs as a separate service and is not part of kiwi.
+glossa's code is MIT licensed. The `paradedb/paradedb` image used for the database ships
+`pg_search`, which is AGPL licensed; it runs as a separate service and is not part of glossa.

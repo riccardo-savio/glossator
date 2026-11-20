@@ -3,12 +3,12 @@ import os
 import psycopg
 import pytest
 from tests.fakes import fake_env
-from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, kiwi
+from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, glossa
 
-from kiwi.db.migrate import migrate
-from kiwi.domain import Corpus
-from kiwi.store.repository import corpus_index_costs, index_counts, upsert_corpus
-from kiwi.workflows.ingest import ingest_corpus_wf
+from glossa.db.migrate import migrate
+from glossa.domain import Corpus
+from glossa.store.repository import corpus_index_costs, index_counts, upsert_corpus
+from glossa.workflows.ingest import ingest_corpus_wf
 
 pytestmark = pytest.mark.integration
 
@@ -37,9 +37,9 @@ def test_contextual_profile_indexes_context(dbos_runtime, conn, gdpr_fixture_sou
 def test_unusable_context_output_indexes_the_chunk_without_context(
     dbos_runtime, conn, gdpr_fixture_source, monkeypatch
 ):
-    from kiwi.errors import LLMOutputError
-    from kiwi.inference.base import Usage
-    from kiwi.workflows import ingest
+    from glossa.errors import LLMOutputError
+    from glossa.inference.base import Usage
+    from glossa.workflows import ingest
 
     real = ingest.contextualize_chunk
     bad: list[str] = []
@@ -78,16 +78,16 @@ def test_contextual_crash_resumes(make_database, tmp_path):
     env = {
         **os.environ,
         **fake_env(url),
-        "KIWI_CHAT_FACTORY": "tests.fakes:crashing_context_chat_factory",
+        "GLOSSA_CHAT_FACTORY": "tests.fakes:crashing_context_chat_factory",
         "CONTEXT_CONCURRENCY": "1",
-        "KIWI_TEST_CRASH_FLAG": str(flag),
-        "KIWI_TEST_CHAT_LOG": str(log),
+        "GLOSSA_TEST_CRASH_FLAG": str(flag),
+        "GLOSSA_TEST_CHAT_LOG": str(log),
         "PYTHONPATH": str(REPO_ROOT),
     }
-    p = kiwi("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
+    p = glossa("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
     assert p.returncode != 0, p.stdout + p.stderr
     assert not flag.exists()
-    p2 = kiwi("ingest", "--recover-only", env=env)
+    p2 = glossa("ingest", "--recover-only", env=env)
     assert p2.returncode == 0, p2.stdout + p2.stderr
 
     with psycopg.connect(url) as c:
