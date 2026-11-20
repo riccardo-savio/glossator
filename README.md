@@ -205,8 +205,43 @@ Judge and drafting tokens are not part of any run's cost.
 
 ## Results
 
-Results pending: the reviewed question set and the comparison run are manual steps that
-have not been done yet.
+`eu-law-1`: the 50 reviewed questions of `eval/datasets/eu-law-it.jsonl` (25 GDPR, 25 AI
+Act, half of them needing two articles linked by a cross-reference), every strategy on both
+index profiles, `--top-k 8`. Chat model and judge `gpt-5-mini`, embeddings
+`qwen3-embedding-0.6b`, local reranker `jina-reranker-v2-base-multilingual` on an Apple M3
+Pro CPU, `EVAL_CONCURRENCY=2`. 400 runs, none failed.
+
+| strategy | profile | recall | correct | faithful | cit. valid | tok in | tok out | LLM calls | p50 latency (s) | p50 DBOS overhead (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dense | plain | 0.88 | 0.72 | 0.90 | 1.00 | 1952 | 1096 | 2 | 12.1 | 82 |
+| dense | contextual | 0.92 | 0.82 | 1.00 | 0.99 | 1928 | 1083 | 2 | 13.7 | 74 |
+| hybrid | plain | 0.96 | 0.80 | 1.00 | 0.99 | 2159 | 1027 | 2 | 13.0 | 76 |
+| hybrid | contextual | 0.93 | 0.84 | 0.98 | 1.00 | 2041 | 1025 | 2 | 12.8 | 77 |
+| hybrid+rerank | plain | 0.96 | 0.82 | 0.98 | 1.00 | 1981 | 1021 | 2 | 23.9 | 100 |
+| hybrid+rerank | contextual | 0.96 | 0.82 | 0.94 | 0.99 | 1895 | 997 | 2 | 26.4 | 86 |
+| agentic | plain | 0.96 | 0.96 | 0.94 | 0.91 | 8557 | 1641 | 5 | 19.1 | 278 |
+| agentic | contextual | 0.98 | 0.98 | 0.94 | 0.97 | 7733 | 1598 | 5 | 18.9 | 260 |
+
+Index cost of the `contextual` profile (one context call per chunk):
+
+| corpus | chunks | embedding tokens (plain → contextual) | context tokens in | context tokens out |
+|---|---|---|---|---|
+| gdpr | 582 | 111214 → 170969 | 532113 | 235484 |
+| aiact | 789 | 190337 → 283112 | 997735 | 352180 |
+
+- With 50 questions one question is 0.02, so differences of a few hundredths are noise.
+- `agentic` answers the most questions correctly (0.96–0.98 against 0.72–0.84), at about
+  four times the input tokens, five model calls and a few more seconds per question; its
+  citations are slightly less often valid.
+- `contextual` mostly helps `dense` (recall 0.88 → 0.92, correct 0.72 → 0.82); with BM25 in
+  the mix (`hybrid`) the gain in correctness is small and recall does not improve.
+- The reranker does not improve recall over `hybrid` here and doubles the latency on CPU.
+- DBOS checkpointing costs 74–100 ms per run for the fixed pipelines and about 270 ms for
+  `agentic`, which checkpoints every model turn and tool call: under 2% of the latency.
+- The judge is the same model that answers, so absolute correctness is optimistic; the
+  comparison between configurations is the meaningful part.
+
+HotpotQA results are not available yet.
 
 ## Tracing
 
