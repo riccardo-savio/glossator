@@ -241,7 +241,31 @@ Index cost of the `contextual` profile (one context call per chunk):
 - The judge is the same model that answers, so absolute correctness is optimistic; the
   comparison between configurations is the meaningful part.
 
-HotpotQA results are not available yet.
+`hotpot-1`: the first 100 questions of HotpotQA (distractor, validation), whose 996
+Wikipedia passages are one corpus, every strategy on both profiles, short answers scored by
+exact match and F1. Same models and settings as above. 800 runs; 6 failed on endpoint
+timeouts (two questions), counted in `err` and left out of the averages.
+
+| strategy | profile | err | recall | EM | F1 | cit. valid | tok in | tok out | LLM calls | p50 latency (s) | p50 DBOS overhead (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dense | plain | 1 | 0.91 | 0.60 | 0.70 | 0.98 | 1449 | 545 | 2 | 7.5 | 69 |
+| dense | contextual | 1 | 0.90 | 0.60 | 0.72 | 1.00 | 1423 | 541 | 2 | 8.0 | 66 |
+| hybrid | plain | 0 | 0.90 | 0.63 | 0.72 | 1.00 | 1446 | 543 | 2 | 8.1 | 67 |
+| hybrid | contextual | 0 | 0.90 | 0.55 | 0.69 | 1.00 | 1436 | 527 | 2 | 7.3 | 66 |
+| hybrid+rerank | plain | 1 | 0.95 | 0.61 | 0.74 | 1.00 | 1403 | 512 | 2 | 16.2 | 92 |
+| hybrid+rerank | contextual | 1 | 0.95 | 0.60 | 0.74 | 1.00 | 1425 | 509 | 2 | 17.0 | 85 |
+| agentic | plain | 1 | 0.97 | 0.66 | 0.81 | 0.99 | 4149 | 860 | 4 | 12.3 | 221 |
+| agentic | contextual | 1 | 0.96 | 0.66 | 0.82 | 0.99 | 4558 | 894 | 4 | 13.0 | 211 |
+
+The `contextual` profile cost 996 context calls (390825 tokens in, 392775 out) and raised
+the embedding tokens from 138499 to 198246.
+
+- `agentic` is again the best (F1 0.81–0.82 against 0.69–0.74), at about three times the
+  input tokens.
+- On multi-hop Wikipedia questions the reranker earns its place: recall 0.90 → 0.95 over
+  `hybrid`, F1 +0.02–0.05, at twice the latency on CPU.
+- `contextual` does not help here: each passage is short and self-contained, so the added
+  context brings little the passage did not already say.
 
 ## Tracing
 
