@@ -185,6 +185,13 @@ def _scored(
         ),
         "budget_exhausted": result.budget_exhausted,
     }
+    if result.route is not None:
+        scores |= {
+            "route": result.route.route,
+            "route_reason": result.route.reason,
+            "route_p_agent": result.route.p_agent,
+            "router_prompt_tokens": result.route.usage.prompt_tokens,
+        }
     if config.kind == "benchmark":
         scores["exact_match"] = exact_match(result.answer, item.reference_answer)
         scores["f1"] = f1_score(result.answer, item.reference_answer)

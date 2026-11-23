@@ -337,6 +337,9 @@ def eval_run(
     max_tokens: Annotated[
         int, typer.Option(min=1000, help="Agentic: token budget for each run.")
     ] = 100_000,
+    skip: Annotated[
+        int, typer.Option(min=0, help="Leave out the first N questions of the dataset.")
+    ] = 0,
 ) -> None:
     """Run every question with each strategy and profile as a durable eval, and score it."""
     from glossa.eval.datasets import items_digest, load_dataset, validate_dataset
@@ -347,6 +350,10 @@ def eval_run(
     with clean_errors():
         settings = get_settings()
         dataset = load_dataset(dataset_spec, corpus_id, settings.data_dir)
+        if skip:
+            dataset = dataset.model_copy(update={"items": dataset.items[skip:]})
+            if not dataset.items:
+                raise ConfigError(f"--skip {skip} leaves no question in {dataset.name}")
         eval_id = name or f"{_slug(dataset.name)}-{datetime.now():%Y%m%d-%H%M%S}"
         config = EvalConfig(
             eval_id=eval_id,
@@ -427,7 +434,7 @@ def eval_report(
     out: Annotated[Path | None, typer.Option(help="Write the markdown here too.")] = None,
 ) -> None:
     """Print a markdown report of one or more evals."""
-    from glossa.eval.report import Prices, aggregate, render_markdown
+    from glossa.eval.report import Prices, aggregate, render_markdown, router_rows
     from glossa.eval.store import list_evals, load_results
     from glossa.store.repository import corpus_index_costs
 
@@ -450,7 +457,9 @@ def eval_report(
             for corpus in dict.fromkeys(r.corpus_id for r in rows):
                 for profile, kinds in corpus_index_costs(conn, corpus).items():
                     costs[(corpus, profile)] = kinds
-    markdown = render_markdown(aggregate(rows, datasets), costs, prices)
+    markdown = render_markdown(
+        aggregate(rows, datasets), costs, prices, router_rows(rows, datasets)
+    )
     typer.echo(markdown, nl=False)
     if out:
         out.write_text(markdown, encoding="utf-8")

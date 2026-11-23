@@ -77,3 +77,74 @@ def test_judge_failures_are_ignored_in_averages_and_costs_table_renders():
     assert "| corpus | profile | embedding tokens | context tokens in |" in md
     assert "| gdpr | contextual | 50 | 400 | 80 | 7 |" in md
     assert "USD" not in md
+
+
+def _q(qid, strategy, **kw):
+    return row(question_id=qid, strategy=strategy, **kw)
+
+
+def test_is_right_uses_f1_threshold_on_benchmarks_and_judge_otherwise():
+    from glossa.eval.report import is_right
+
+    assert is_right(row(f1=0.5)) is True and is_right(row(f1=0.49)) is False
+    assert is_right(row(correct=True)) is True and is_right(row(correct=False)) is False
+    assert is_right(row()) is None and is_right(row(ok=False, f1=1.0)) is None
+
+
+def test_router_rows_missed_wasted_and_branches():
+    from glossa.eval.report import router_rows
+
+    rows = [
+        # q1: routed to answer, wrong; agentic right -> missed
+        _q("q1", "auto", route="answer", correct=False, router_prompt_tokens=10),
+        _q("q1", "hybrid", correct=False),
+        _q("q1", "agentic", correct=True),
+        # q2: routed to agent although hybrid was right -> wasted
+        _q("q2", "auto", route="agent", correct=True, router_prompt_tokens=20),
+        _q("q2", "hybrid", correct=True),
+        _q("q2", "agentic", correct=True),
+        # q3: routed to answer, right
+        _q("q3", "auto", route="answer", correct=True, router_prompt_tokens=30),
+        _q("q3", "hybrid", correct=True),
+        # q4: auto without a hybrid/agentic pair: no missed/wasted verdict
+        _q("q4", "auto", route="agent", correct=False, router_prompt_tokens=40),
+    ]
+    [r] = router_rows(rows, {"e": "eu-law"})
+    assert (r.dataset, r.profile, r.n) == ("eu-law", "plain", 4)
+    assert r.agent_share == 0.5
+    assert r.right_answer_branch == 0.5 and r.right_agent_branch == 0.5
+    assert r.missed == 1 and r.wasted == 1
+    assert r.router_tokens_in == 25
+
+
+def test_router_rows_pair_across_evals_of_the_same_dataset():
+    from glossa.eval.report import router_rows
+
+    rows = [
+        _q("q1", "auto", eval_id="tune", route="answer", f1=0.0),
+        _q("q1", "agentic", eval_id="base", f1=1.0),
+    ]
+    [r] = router_rows(rows, {"tune": "hotpotqa:200", "base": "hotpotqa:200"})
+    assert r.missed == 1
+
+
+def test_agent_share_by_tag():
+    from glossa.eval.report import router_rows
+
+    rows = [
+        _q("a", "auto", route="agent", tags=["reference"]),
+        _q("b", "auto", route="answer", tags=["reference"]),
+        _q("c", "auto", route="answer", tags=["single"]),
+    ]
+    [r] = router_rows(rows, {"e": "eu-law"})
+    assert r.agent_share_by_tag == {"reference": 0.5, "single": 0.0}
+
+
+def test_report_renders_router_table_only_with_auto_rows():
+    from glossa.eval.report import router_rows
+
+    plain = [row(strategy="hybrid", correct=True)]
+    assert "Router" not in render_markdown(aggregate(plain, {}), {}, None, router_rows(plain, {}))
+    with_auto = plain + [row(strategy="auto", route="agent", correct=True)]
+    md = render_markdown(aggregate(with_auto, {}), {}, None, router_rows(with_auto, {}))
+    assert "Router" in md and "agent share" in md and "| auto |" in md

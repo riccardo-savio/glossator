@@ -241,3 +241,45 @@ def test_cli_eval_report_and_list(env_with_indexed_gdpr):
     assert missing.returncode == 2 and "not found" in missing.stderr
     listing = glossa("eval", "list", env=env)
     assert listing.returncode == 0 and "e-cli" in listing.stdout
+
+
+def test_eval_saves_route_of_auto_runs(
+    dbos_runtime, conn, indexed_gdpr, gdpr_items, scripted_router
+):
+    scripted_router.decisions = [
+        {
+            "route": "answer",
+            "reason": "basta",
+            "p_agent": 0.2,
+            "usage": {"prompt_tokens": 11, "calls": 1},
+        }
+    ] * 2
+    cfg = EvalConfig(
+        eval_id="e-auto", dataset="d", kind="judged", strategies=["auto"], profiles=["plain"]
+    )
+    eval_wf(cfg, gdpr_items)
+    rows = load_results(conn, ["e-auto"])
+    assert len(rows) == 2 and all(r.ok for r in rows)
+    assert all(
+        (r.route, r.route_reason, r.route_p_agent, r.router_prompt_tokens)
+        == ("answer", "basta", 0.2, 11)
+        for r in rows
+    )
+
+
+def test_cli_eval_run_skip_drops_first_questions(env_with_indexed_gdpr):
+    env = env_with_indexed_gdpr
+    out = glossa(
+        "eval",
+        "run",
+        f"file:{GDPR_ITEMS}",
+        "--strategy",
+        "dense",
+        "--skip",
+        "1",
+        "--name",
+        "sk",
+        env=env,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "eval sk: 1 runs" in out.stdout

@@ -38,6 +38,10 @@ class EvalResultRow(BaseModel):
     latency_ms: float | None = None
     overhead_ms: float | None = None
     budget_exhausted: bool | None = None
+    route: str | None = None
+    route_reason: str | None = None
+    route_p_agent: float | None = None
+    router_prompt_tokens: int | None = None
 
 
 _COLUMNS = list(EvalResultRow.model_fields)

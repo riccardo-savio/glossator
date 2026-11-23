@@ -74,3 +74,14 @@ def test_concurrent_migrations_do_not_conflict(make_database):
         check_embed_dim(c, 8)
         applied = len(list(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql")))
         assert c.execute("select count(*) from schema_migrations").fetchone()[0] == applied
+
+
+@pytest.mark.integration
+def test_eval_results_have_route_columns(conn):
+    cols = {
+        r[0]
+        for r in conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'eval_results'"
+        ).fetchall()
+    }
+    assert {"route", "route_reason", "route_p_agent", "router_prompt_tokens"} <= cols

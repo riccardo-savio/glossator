@@ -9,7 +9,8 @@ from pydantic import BaseModel
 from glossa.eval.store import EvalResultRow
 from glossa.inference.base import Usage
 
-STRATEGY_ORDER = ["dense", "hybrid", "hybrid+rerank", "agentic"]
+STRATEGY_ORDER = ["dense", "hybrid", "hybrid+rerank", "agentic", "auto"]
+RIGHT_F1 = 0.5  # a benchmark answer counts as right from this F1 on
 PROFILE_ORDER = ["plain", "contextual"]
 MISSING = "–"
 
@@ -98,6 +99,80 @@ def aggregate(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Repor
     return out
 
 
+class RouterRow(BaseModel):
+    """How the auto router chose, per dataset and profile."""
+
+    dataset: str
+    profile: str
+    n: int
+    agent_share: float | None = None
+    right_answer_branch: float | None = None
+    right_agent_branch: float | None = None
+    missed: int = 0
+    wasted: int = 0
+    router_tokens_in: float | None = None
+    agent_share_by_tag: dict[str, float] = {}
+
+
+def is_right(row: EvalResultRow) -> bool | None:
+    """Benchmarks: F1 >= ``RIGHT_F1``; judged datasets: the judge's ``correct``."""
+    if not row.ok:
+        return None
+    if row.f1 is not None:
+        return row.f1 >= RIGHT_F1
+    return row.correct
+
+
+def router_rows(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[RouterRow]:
+    """One row per (dataset, profile) with auto runs.
+
+    Missed: routed to ``answer``, not right, while ``agentic`` was right on the same question.
+    Wasted: routed to ``agent`` while ``hybrid`` was right. Runs pair by (dataset, question,
+    profile) across all the given evals, so a tuning eval of auto alone pairs with a baseline.
+    """
+
+    def ds(r: EvalResultRow) -> str:
+        return datasets.get(r.eval_id, r.eval_id)
+
+    right: dict[tuple[str, str, str, str], bool | None] = {
+        (ds(r), r.question_id, r.profile, r.strategy): is_right(r) for r in rows
+    }
+    groups: dict[tuple[str, str], list[EvalResultRow]] = defaultdict(list)
+    for r in rows:
+        if r.strategy == "auto" and r.ok and r.route is not None:
+            groups[(ds(r), r.profile)].append(r)
+    out = []
+    for (dataset, profile), group in groups.items():
+        answered = [r for r in group if r.route == "answer"]
+        agented = [r for r in group if r.route == "agent"]
+        missed = sum(
+            1
+            for r in answered
+            if is_right(r) is False and right.get((dataset, r.question_id, profile, "agentic"))
+        )
+        wasted = sum(1 for r in agented if right.get((dataset, r.question_id, profile, "hybrid")))
+        tags: dict[str, list[bool]] = defaultdict(list)
+        for r in group:
+            for tag in r.tags:
+                tags[tag].append(r.route == "agent")
+        out.append(
+            RouterRow(
+                dataset=dataset,
+                profile=profile,
+                n=len(group),
+                agent_share=len(agented) / len(group),
+                right_answer_branch=_mean(is_right(r) for r in answered),
+                right_agent_branch=_mean(is_right(r) for r in agented),
+                missed=missed,
+                wasted=wasted,
+                router_tokens_in=_mean(r.router_prompt_tokens for r in group),
+                agent_share_by_tag={t: statistics.fmean(v) for t, v in sorted(tags.items())},
+            )
+        )
+    out.sort(key=lambda r: (r.dataset, _rank(PROFILE_ORDER, r.profile)))
+    return out
+
+
 def _fmt(value: float | None, digits: int) -> str:
     return MISSING if value is None else f"{value:.{digits}f}"
 
@@ -116,8 +191,9 @@ def render_markdown(
     rows: list[ReportRow],
     index_costs: dict[tuple[str, str], dict[str, Usage]],
     prices: Prices | None,
+    router: list[RouterRow] | None = None,
 ) -> str:
-    """The results table, then the per-corpus, per-profile cost of building the index."""
+    """The results table, the router table (if any auto run), then the index build costs."""
     header = (
         "dataset strategy profile n err recall EM F1 correct faithful".split()
         + ["cit. valid", "tok in", "tok out", "LLM calls", "steps"]
@@ -155,6 +231,8 @@ def render_markdown(
             )
         body.append(cells)
     lines = _table(header, body)
+    if router:
+        lines += ["", "Router (strategy auto):", ""] + _router_table(router)
 
     cost_header = [
         "corpus",
@@ -187,3 +265,25 @@ def render_markdown(
     if cost_body:
         lines += ["", "Index cost per corpus and profile:", ""] + _table(cost_header, cost_body)
     return "\n".join(lines) + "\n"
+
+
+def _router_table(rows: list[RouterRow]) -> list[str]:
+    header = ["dataset", "strategy", "profile", "n", "agent share", "right (answer)"]
+    header += ["right (agent)", "missed", "wasted", "router tok in", "agent share by tag"]
+    body = [
+        [
+            r.dataset,
+            "auto",
+            r.profile,
+            str(r.n),
+            _fmt(r.agent_share, 2),
+            _fmt(r.right_answer_branch, 2),
+            _fmt(r.right_agent_branch, 2),
+            str(r.missed),
+            str(r.wasted),
+            _fmt(r.router_tokens_in, 0),
+            ", ".join(f"{t} {v:.2f}" for t, v in r.agent_share_by_tag.items()) or MISSING,
+        ]
+        for r in rows
+    ]
+    return _table(header, body)

@@ -164,8 +164,10 @@ uv run glossa eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   --strategy agentic --profile plain --profile contextual --name eu-law-1
 ```
 
-- `--strategy` (repeatable) defaults to all four strategies, `--profile` (repeatable) to
-  `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run.
+- `--strategy` (repeatable) defaults to all five strategies, `--profile` (repeatable) to
+  `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run. `--skip N` leaves
+  out the first N questions (with `hotpotqa:200 --skip 100`, questions 101 to 200: a slice
+  for tuning that does not overlap an eval of `hotpotqa:100`).
 - Before anything runs, the dataset is checked against the corpora (gold sections exist,
   each corpus has chunks for each profile) and every ask it implies is validated.
 - Each question × strategy × profile is an ordinary `ask` run (see `glossa runs`), with the
@@ -235,7 +237,19 @@ table has one row per dataset x strategy x profile (`n` runs, `err` failed ones)
   The ingestion `USD` column prices embedding tokens with `--price-in` too (the chat input
   price), so it is only a rough figure unless the embedding model costs the same.
 
-The second table is the ingestion cost per corpus and profile: embedding tokens, and for
+When the report holds `auto` runs, a router table follows, one row per dataset × profile:
+
+- `agent share`: share of questions routed to the agent (and `agent share by tag`, per tag
+  of the dataset, e.g. `single` / `reference` in the reviewed set);
+- `right (answer)` / `right (agent)`: share of right answers on each route, where right is
+  the judge's `correct` on a reviewed set and F1 ≥ 0.5 on a benchmark;
+- `missed`: routed to `answer`, not right, while `agentic` was right on the same question;
+  `wasted`: routed to `agent` while `hybrid` was already right. Runs are paired by dataset,
+  question and profile across all the reported evals, so an eval of `auto` alone can be
+  reported together with an earlier eval of `hybrid` and `agentic`;
+- `router tok in`: mean router input tokens per question (already included in `tok in`).
+
+The last table is the ingestion cost per corpus and profile: embedding tokens, and for
 `contextual` the tokens and calls spent writing chunk contexts (plus `USD` with prices).
 Judge and drafting tokens are not part of any run's cost.
 
