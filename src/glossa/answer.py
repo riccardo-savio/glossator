@@ -77,14 +77,23 @@ def build_messages(
 
 
 def validate_citations(
-    raw: RawAnswer, chunks: list[ScoredChunk]
+    raw: RawAnswer,
+    chunks: list[ScoredChunk],
+    sections: dict[str, list[str]] | None = None,
 ) -> tuple[list[Citation], list[str]]:
     """Split the LLM's citations into (valid, dropped).
 
     Valid ones refer to a retrieved chunk; they keep the LLM's order and appear once.
-    Dropped ones are ids the LLM invented (also deduplicated).
+    A section id stands for the retrieved chunks of that section, plus the chunks that
+    ``sections`` (section id -> chunk ids shown when the section was read) lists for it.
+    Dropped ones are ids that match neither (also deduplicated).
     """
     headings = {str(sc.chunk.id): sc.chunk.heading for sc in chunks}
+    by_section: dict[str, list[str]] = {}
+    for sc in chunks:
+        by_section.setdefault(str(sc.chunk.section_id), []).append(str(sc.chunk.id))
+    for sid, ids in (sections or {}).items():
+        by_section.setdefault(sid.lower(), []).extend(i for i in ids if i in headings)
     valid: list[Citation] = []
     dropped: list[str] = []
     seen: set[str] = set()
@@ -95,6 +104,11 @@ def validate_citations(
         seen.add(cid)
         if cid in headings:
             valid.append(Citation(chunk_id=cid, heading=headings[cid]))
+        elif by_section.get(cid):
+            for chunk_id in by_section[cid]:
+                if chunk_id not in seen:
+                    seen.add(chunk_id)
+                    valid.append(Citation(chunk_id=chunk_id, heading=headings[chunk_id]))
         else:
             dropped.append(raw_id)
     return valid, dropped

@@ -102,6 +102,7 @@ class ToolOutcome(BaseModel):
     chunks: list[ScoredChunk] = []
     usage: Usage = Usage()
     latency_ms: float = 0.0
+    section_id: str | None = None  # read_section: the section whose chunks ``chunks`` shows
 
 
 class _InputError(Exception):
@@ -231,6 +232,7 @@ def execute_tool(
     start = time.perf_counter()
     chunks: list[ScoredChunk] = []
     usage = Usage()
+    read_id: str | None = None
     try:
         if call.name not in allowed or call.name not in (
             "search",
@@ -243,6 +245,7 @@ def execute_tool(
             content, chunks, usage = _search(conn, args, corpus, profile, embedder)
         elif call.name == "read_section":
             content, chunks, usage = _read_section(conn, args, corpus, profile)
+            read_id = str(args["section_id"]).strip().lower()
         else:
             content, chunks, usage = _follow_reference(conn, args, corpus)
         ok = True
@@ -259,4 +262,5 @@ def execute_tool(
         chunks=chunks if ok else [],
         usage=usage,
         latency_ms=(time.perf_counter() - start) * 1000,
+        section_id=read_id if ok else None,
     )

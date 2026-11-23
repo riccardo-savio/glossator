@@ -108,6 +108,7 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
     tools = capabilities_step(corpus.id)
     messages = build_agent_messages(req.question, corpus, tools, req.max_steps, req.answer_format)
     seen: dict[str, ScoredChunk] = {}
+    read: dict[str, list[str]] = {}  # section id read -> chunk ids it showed
     usage = Usage()
     llm_usage = Usage()  # agent turns only: what the token budget measures
     llm_ms = tools_ms = 0.0
@@ -116,7 +117,7 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
 
     def result(answer: str, raw: RawAnswer | None, exhausted: bool) -> AskResult:
         citations, dropped = (
-            validate_citations(raw, list(seen.values())) if raw is not None else ([], [])
+            validate_citations(raw, list(seen.values()), read) if raw is not None else ([], [])
         )
         return AskResult(
             run_id=run_id,
@@ -162,6 +163,8 @@ def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
             out = tool_step(req, call, tools)
             for sc in out.chunks:
                 seen.setdefault(str(sc.chunk.id), sc)
+            if out.section_id is not None:
+                read.setdefault(out.section_id, []).extend(str(sc.chunk.id) for sc in out.chunks)
             usage += out.usage
             tools_ms += out.latency_ms
             messages.append(tool_message(call.id, out.content))

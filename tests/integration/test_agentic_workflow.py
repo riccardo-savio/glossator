@@ -147,3 +147,27 @@ def test_short_format_reaches_the_agent_and_finalize_prompts(
     )
     assert SHORT_ANSWER_NOTE in scripted_chat.received[0][0]["content"]
     assert SHORT_ANSWER_NOTE in scripted_chat.received[-1][-1]["content"]
+
+
+def test_citing_a_read_article_by_section_id_cites_its_shown_chunks(
+    dbos_runtime, indexed_gdpr, scripted_chat, sid, cid
+):
+    article = str(sid("art-6"))
+    scripted_chat.responses = [
+        calls(("read_section", {"section_id": article})),
+        calls(("answer", {"text": "Serve una base giuridica.", "citations": [article]})),
+    ]
+    r = ask_wf(AskRequest(question="Quando è lecito?", corpus_id="gdpr", strategy="agentic"))
+    assert str(cid("art-6/par-1")) in [c.chunk_id for c in r.citations]
+    assert r.dropped_citations == []
+
+
+def test_citing_a_section_only_listed_by_follow_reference_is_dropped(
+    dbos_runtime, indexed_gdpr, scripted_chat, sid
+):
+    scripted_chat.responses = [
+        calls(("search", {"query": "liceità del trattamento"})),
+        calls(("answer", {"text": "x", "citations": [str(sid("art-9"))]})),
+    ]
+    r = ask_wf(AskRequest(question="Quando è lecito?", corpus_id="gdpr", strategy="agentic"))
+    assert r.citations == [] and r.dropped_citations == [str(sid("art-9"))]
