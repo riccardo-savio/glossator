@@ -152,9 +152,12 @@ def ask(
     corpus_id: Annotated[str, typer.Argument(help="Corpus to query.")],
     question: Annotated[str, typer.Argument(help="The question.")],
     strategy: Annotated[
-        Literal["hybrid", "hybrid+rerank", "dense", "agentic", "auto"],
-        typer.Option(help="Retrieval strategy."),
-    ] = "hybrid",
+        Literal["auto", "hybrid", "hybrid+rerank", "dense", "agentic"],
+        typer.Option(
+            help="Retrieval strategy; auto searches, then hands the results to the agent "
+            "only when they are not enough."
+        ),
+    ] = "auto",
     profile: Annotated[
         Literal["plain", "contextual"],
         typer.Option(help="Index profile to search."),
@@ -498,7 +501,8 @@ def serve(
 
 
 def format_result(result: AskResult) -> str:
-    lines = [result.answer, ""]
+    lines = [f"route: {result.route.route} — {result.route.reason}", ""] if result.route else []
+    lines += [result.answer, ""]
     if result.citations:
         lines.append("Citations:")
         lines += [f"  {i}. {c.heading} [{c.chunk_id}]" for i, c in enumerate(result.citations, 1)]

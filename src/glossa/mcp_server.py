@@ -76,19 +76,21 @@ def build_mcp(settings: Settings) -> FastMCP:
     def ask(
         corpus_id: str,
         question: str,
-        strategy: Literal["hybrid", "hybrid+rerank", "dense", "agentic"] = "hybrid",
+        strategy: Literal["auto", "hybrid", "hybrid+rerank", "dense", "agentic"] = "auto",
         max_steps: Annotated[int, Field(ge=1, le=30)] = 8,
         profile: Literal["plain", "contextual"] = "plain",
     ) -> dict[str, Any]:
         """Answer a question from a corpus, with citations verified against the sources.
 
-        Use list_corpora to get valid corpus ids. Strategy hybrid (default) or dense is a
-        single retrieve-then-answer pass; hybrid+rerank adds a cross-encoder reranking of a
-        wider candidate pool for better precision; choose agentic for questions that need
-        several articles or cross-references, where the model searches and reads iteratively
-        (max_steps caps its turns). profile selects the index: plain (default) or contextual,
-        whose chunks carry a model-written context; contextual works only on a corpus ingested
-        with that profile and combines with every strategy.
+        Use list_corpora to get valid corpus ids. Strategy auto (default) runs a hybrid search,
+        then a router decides whether the results are enough to answer or the agent must
+        search and read further (for example a cited article the results do not include); the
+        result's route field says which and why. hybrid or dense is a single
+        retrieve-then-answer pass; hybrid+rerank adds a cross-encoder reranking of a wider
+        candidate pool for better precision; agentic always lets the model search and read
+        iteratively (max_steps caps its turns). profile selects the index: plain (default) or
+        contextual, whose chunks carry a model-written context; contextual works only on a
+        corpus ingested with that profile and combines with every strategy.
         """
         with _tool_errors():
             request = AskRequest(

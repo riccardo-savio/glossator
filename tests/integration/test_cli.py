@@ -54,7 +54,10 @@ def test_cli_end_to_end(cli_env):
     data = json.loads(out.stdout)  # nothing but the JSON on stdout
     assert data["citations"] and data["usage"]["calls"] == 2
 
+    assert data["route"]["route"] == "answer"  # auto is the default strategy
+
     human = run(["ask", "gdpr", "Quando il trattamento è lecito?"], cli_env)
+    assert human.stdout.startswith("route: answer — fake\n\n")
     assert "1. " in human.stdout and "tokens:" in human.stdout and "calls: 2" in human.stdout
     print(human.stdout)
 

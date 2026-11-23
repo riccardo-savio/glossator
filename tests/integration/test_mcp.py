@@ -145,3 +145,8 @@ def test_mcp_stdio_smoke(make_database):
     assert corpora == [{"id": "gdpr", "name": "GDPR", "language": "it"}]
     assert hits
     assert answer["citations"]  # a DBOS workflow ran without polluting stdout
+
+
+def test_mcp_ask_defaults_to_auto(dbos_runtime, indexed_gdpr):
+    res = call(dbos_runtime, "ask", {"corpus_id": "gdpr", "question": "consenso"})
+    assert res["route"]["route"] == "answer" and res["citations"]

@@ -103,3 +103,10 @@ def test_sse_on_finished_run_replays_all_steps(client, indexed_gdpr):
         events = list(parse_sse(s.iter_lines()))
     assert len([e for e, _ in events if e == "step"]) == len(detail["steps"])
     assert events[-1][0] == "done"
+
+
+def test_http_ask_defaults_to_auto(client, indexed_gdpr):
+    r = client.post("/ask", json={"question": "consenso", "corpus_id": "gdpr"})
+    assert r.status_code == 202
+    run = wait_terminal(client, r.json()["run_id"])
+    assert run["status"] == "SUCCESS" and run["result"]["route"]["route"] == "answer"

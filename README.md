@@ -30,10 +30,11 @@ uv run glossa ask gdpr "Quali sono le basi giuridiche del trattamento?"
 uv run glossa ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
 ```
 
-`glossa ask` prints the answer, the numbered citations with their headings, any citations
+`glossa ask` uses the `auto` strategy unless told otherwise (see Auto strategy): it prints
+the route it took and why, then the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
-Options: `--strategy hybrid|hybrid+rerank|dense|agentic`, `--top-k N`, `--max-steps N`, `--max-tokens N`.
+Options: `--strategy auto|hybrid|hybrid+rerank|dense|agentic` (default `auto`), `--top-k N`, `--max-steps N`, `--max-tokens N`.
 Every ask is a durable run: `glossa ask` prints `run <run_id>` and one line per completed step
 on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 
@@ -86,6 +87,41 @@ Quali obblighi ha il fornitore?" --strategy agentic
 A multi-hop question like this one is where the agent pays off: it searches for the
 classification, follows the reference to the annex, then searches for the provider's
 obligations. The agentic strategy needs a chat model with tool calling.
+
+## Auto strategy
+
+`auto`, the default of `glossa ask`, the MCP `ask` tool and `POST /ask`, spends the agent only
+on the questions that need it. It runs the hybrid search, then a router looks at what the
+search found and decides:
+
+- `answer`: the results are enough, and the answer is generated from them as with `hybrid`;
+- `agent`: they are not, and the agent starts from those results (they are shown to it and
+  citable) to search and read what is missing.
+
+The router sees the question, the headings of the results and the **uncovered references**:
+the provisions the results cite that the search did not bring (a reference to `art-66/par-2`
+is covered by a result from that paragraph, from `art-66` as a whole, or from a section below
+it; a result from `art-66/par-1` does not cover it). On a corpus without cross-references
+(HotpotQA) it decides on the headings alone. An empty search goes straight to the agent
+(`no results`), and so does a router that fails or answers something unusable, with the
+reason saying so: the router never makes an ask fail.
+
+Two routers, chosen with `ROUTER_PROVIDER`:
+
+- `chat` (default) asks a chat model for `{"route", "reason"}`, the reason being one sentence
+  in the question's language. `ROUTER_MODEL`, `ROUTER_BASE_URL` and `ROUTER_API_KEY` default to
+  the `LLM_*` ones; `ROUTER_EXTRA_BODY` adds server-specific options, for example
+  `{"chat_template_kwargs": {"enable_thinking": false}}` to run a Qwen3 model without its
+  thinking phase, which makes routing several times faster.
+- `systemone` calls a System One classification endpoint (`<ROUTER_BASE_URL>/systemone`) with
+  three typed questions (route, coverage of the question, whether it links several
+  provisions) and routes to the agent when P(agent) ≥ `ROUTER_AGENT_THRESHOLD` (default 0.5).
+  Its reason lists the three answers, e.g. `route: agent 0.82 · coverage 1.2/3 · linking 0.91`.
+
+The decision is part of the run: `glossa ask` prints `route: agent — <reason>` before the
+answer, `--json`, MCP and HTTP results carry a `route` object (`route`, `reason`, `p_agent`,
+`usage`, `latency_ms`), and `glossa runs show` lists the `route_signals_step` and `route_step`
+steps. The router's tokens and call count are part of the run's usage.
 
 ## Contextual retrieval
 
@@ -311,8 +347,8 @@ Tools:
 - `list_corpora` lists the corpora (`id`, `name`, `language`);
 - `search(corpus_id, query, mode, k)` returns the best chunks (`hybrid`, `dense` or `keyword`;
   `k` 1 to 50) without generating an answer;
-- `ask(corpus_id, question, strategy, max_steps, profile)` answers with verified citations; pick
-  `agentic` for questions that span several articles or cross-references.
+- `ask(corpus_id, question, strategy, max_steps, profile)` answers with verified citations; the
+  default `auto` strategy hands the question to the agent when the search alone is not enough.
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
@@ -330,7 +366,7 @@ or stream its steps.
 uv run glossa serve
 
 curl -s -X POST localhost:8000/ask -H 'content-type: application/json' \
-  -d '{"question": "Quando serve il consenso?", "corpus_id": "gdpr", "strategy": "agentic"}'
+  -d '{"question": "Quando serve il consenso?", "corpus_id": "gdpr"}'   # strategy: auto
 # {"run_id": "..."}
 
 curl -s localhost:8000/runs/<run_id>          # status, steps and result
@@ -366,12 +402,13 @@ src/glossa/
   mcp_server.py   MCP server (ask, search, list_corpora tools)
   http_api.py     HTTP API (ask, runs, SSE step stream)
   agent/          agent prompt and tools (search, read_section, follow_reference, answer)
+  routing.py      router of the auto strategy (chat and System One backends)
   runs.py         run inspection from DBOS checkpoints
   eval/           eval datasets, metrics, LLM judge, the durable eval workflow and its store
   workflows/      DBOS runtime, durable ingest and ask workflows, the agentic loop (agentic.py)
   contextual.py   LLM-written chunk contexts (the contextual index profile)
-  strategies/     dense, hybrid and hybrid+rerank retrieval strategies
-  store/          repository, dense/BM25 search, RRF fusion
+  strategies/     dense, hybrid and hybrid+rerank retrieval strategies (auto searches like hybrid)
+  store/          repository, dense/BM25 search, RRF fusion, section tree and references
   sources/        EUR-Lex, file and HotpotQA sources
   parsing/        EUR-Lex and HotpotQA parsing, cross-reference extraction
   inference/      OpenAI-compatible chat and embedding clients, local and remote rerankers

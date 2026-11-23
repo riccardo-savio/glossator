@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 import anyio
 from dbos import DBOS
@@ -21,6 +21,12 @@ from glossa.workflows.runtime import ensure_dbos, open_connection, shutdown_dbos
 
 class AskAccepted(BaseModel):
     run_id: str
+
+
+class HttpAskRequest(AskRequest):
+    """``POST /ask`` body: an ``AskRequest`` whose strategy defaults to ``auto``."""
+
+    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "auto"] = "auto"
 
 
 def _frame(event: str, data: str) -> str:
@@ -56,7 +62,8 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
         return JSONResponse({"detail": str(exc)}, status_code=500)
 
     @app.post("/ask", status_code=202)
-    def ask(request: AskRequest) -> AskAccepted:
+    def ask(body: HttpAskRequest) -> AskAccepted:
+        request = AskRequest.model_validate(body.model_dump())
         with open_connection() as conn:
             get_corpus(conn, request.corpus_id)
         handle = DBOS.start_workflow(ask_wf, request)
