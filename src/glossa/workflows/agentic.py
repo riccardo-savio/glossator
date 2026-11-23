@@ -104,10 +104,16 @@ def finalize_context(seen: dict[str, ScoredChunk]) -> list[ScoredChunk]:
     return list(seen.values())[:FINALIZE_MAX_CHUNKS]
 
 
-def run_agentic(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
+def run_agentic(
+    req: AskRequest, corpus: Corpus, run_id: str, seed: list[ScoredChunk] | None = None
+) -> AskResult:
+    """Run the agent; ``seed`` (chunks of an earlier search) is shown first and citable."""
+    seed = seed or []
     tools = capabilities_step(corpus.id)
-    messages = build_agent_messages(req.question, corpus, tools, req.max_steps, req.answer_format)
-    seen: dict[str, ScoredChunk] = {}
+    messages = build_agent_messages(
+        req.question, corpus, tools, req.max_steps, req.answer_format, seed
+    )
+    seen: dict[str, ScoredChunk] = {str(sc.chunk.id): sc for sc in seed}
     read: dict[str, list[str]] = {}  # section id read -> chunk ids it showed
     usage = Usage()
     llm_usage = Usage()  # agent turns only: what the token budget measures

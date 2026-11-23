@@ -40,3 +40,39 @@ def test_agent_prompt_is_domain_neutral_and_short_aware():
     assert 'about the document collection "HotpotQA"' in system
     assert "legal" not in system and "article" not in system and SHORT_ANSWER_NOTE in system
     assert SHORT_ANSWER_NOTE not in build_agent_messages("q", corpus, tools, 8)[0]["content"]
+
+
+def _seed():
+    import uuid
+
+    from glossa.domain import Chunk, ScoredChunk
+
+    chunk = Chunk(
+        id=uuid.uuid5(uuid.NAMESPACE_URL, "seed"),
+        section_id=uuid.uuid5(uuid.NAMESPACE_URL, "sec"),
+        document_id=uuid.uuid4(),
+        corpus_id="gdpr",
+        profile="plain",
+        ordinal=0,
+        heading="GDPR — Articolo 61, paragrafo 8",
+        text="testo del paragrafo",
+    )
+    return [ScoredChunk(chunk=chunk, score=0.5)]
+
+
+def test_seed_blocks_in_user_message():
+    from glossa.agent.tools import format_chunk_block
+
+    seed = _seed()
+    msgs = build_agent_messages("Quando?", CORPUS, ["search", "answer"], 8, seed=seed)
+    user = msgs[1]["content"]
+    assert user.startswith("Question: Quando?\n")
+    assert "Results of a first search for the question:" in user
+    assert format_chunk_block(seed[0]) in user
+    assert f"[{seed[0].chunk.id}]" in user and f"(section {seed[0].chunk.section_id})" in user
+
+
+def test_unseeded_prompt_unchanged():
+    assert build_agent_messages("q", CORPUS, ["search", "answer"], 8, seed=[]) == (
+        build_agent_messages("q", CORPUS, ["search", "answer"], 8)
+    )

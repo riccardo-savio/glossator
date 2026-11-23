@@ -1,7 +1,8 @@
 """Prompts for the agentic strategy."""
 
+from glossa.agent.tools import format_chunk_block
 from glossa.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, AnswerFormat
-from glossa.domain import Corpus
+from glossa.domain import Corpus, ScoredChunk
 
 NUDGE = "You must call one of the tools. Call `answer` when you are ready."
 
@@ -17,6 +18,7 @@ def build_agent_messages(
     tools: list[str],
     max_steps: int,
     answer_format: AnswerFormat = "prose",
+    seed: list[ScoredChunk] | tuple[ScoredChunk, ...] = (),
 ) -> list[dict]:
     lines = [
         f'You answer questions about the document collection "{corpus.name}".',
@@ -42,5 +44,18 @@ def build_agent_messages(
     lines.append(f"You have at most {max_steps} turns.")
     return [
         {"role": "system", "content": " ".join(lines)},
-        {"role": "user", "content": f"Question: {question}"},
+        {"role": "user", "content": _user_message(question, seed)},
     ]
+
+
+SEED_INTRO = (
+    "Results of a first search for the question: cite them like tool results, "
+    "and search or read further only for what they do not cover."
+)
+
+
+def _user_message(question: str, seed: list[ScoredChunk] | tuple[ScoredChunk, ...]) -> str:
+    if not seed:
+        return f"Question: {question}"
+    blocks = "\n\n".join(format_chunk_block(sc) for sc in seed)
+    return f"Question: {question}\n\n{SEED_INTRO}\n\n{blocks}"

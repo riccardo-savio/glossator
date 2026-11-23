@@ -153,6 +153,13 @@ def _snippet(chunk: Chunk) -> str:
     )
 
 
+def format_chunk_block(sc: ScoredChunk) -> str:
+    """A chunk as search results show it: id, heading, section id, then the (cut) text."""
+    return (
+        f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})\n{_snippet(sc.chunk)}"
+    )
+
+
 def _search(
     conn: psycopg.Connection, args: dict, corpus: Corpus, profile: str, embedder: Embedder
 ) -> tuple[str, list[ScoredChunk], Usage]:
@@ -165,10 +172,7 @@ def _search(
     chunks, usage = search_chunks(conn, corpus, profile, query, mode, SEARCH_K, embedder)
     if not chunks:
         return f'No results for "{query}".', [], usage
-    blocks = [
-        f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})\n{_snippet(sc.chunk)}"
-        for sc in chunks
-    ]
+    blocks = [format_chunk_block(sc) for sc in chunks]
     header = f'Found {len(chunks)} chunks for "{query}" ({mode}):'
     return "\n\n".join([header, *blocks]), chunks, usage
 

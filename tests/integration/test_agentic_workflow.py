@@ -171,3 +171,23 @@ def test_citing_a_section_only_listed_by_follow_reference_is_dropped(
     ]
     r = ask_wf(AskRequest(question="Quando è lecito?", corpus_id="gdpr", strategy="agentic"))
     assert r.citations == [] and r.dropped_citations == [str(sid("art-9"))]
+
+
+def test_seeded_agent_can_cite_seed_chunks_without_searching(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, cid
+):
+    from glossa.domain import Corpus, ScoredChunk
+    from glossa.store.repository import chunks_by_ids
+    from glossa.workflows.agentic import run_agentic
+
+    seed_id = str(cid("art-6/par-1"))
+    seed = [ScoredChunk(chunk=c, score=0.9) for c in chunks_by_ids(conn, [seed_id])]
+    scripted_chat.responses = [
+        calls(("answer", {"text": "Serve una base giuridica.", "citations": [seed_id]}))
+    ]
+    corpus = Corpus(id="gdpr", name="gdpr", language="it")
+    req = AskRequest(question="Quando?", corpus_id="gdpr", strategy="agentic")
+    r = run_agentic(req, corpus, "run", seed=seed)
+    assert [c.chunk_id for c in r.citations] == [seed_id] and r.steps == 1
+    assert seed_id in scripted_chat.received[0][1]["content"]
+    assert [cid for cid, _ in r.retrieved] == [seed_id]
