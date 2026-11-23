@@ -13,7 +13,7 @@ from glossa.inference.base import Embedder, Usage
 class AskRequest(BaseModel):
     question: str
     corpus_id: str
-    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic"] = "hybrid"
+    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "auto"] = "hybrid"
     profile: str = "plain"
     top_k: int = Field(default=8, ge=1)
     max_steps: int = Field(default=8, ge=1, le=30)
@@ -43,6 +43,7 @@ def get_strategy(name: str) -> RetrievalStrategy:
     registry: dict[str, RetrievalStrategy] = {
         s.name: s for s in (DenseStrategy(), HybridStrategy(), HybridRerankStrategy())
     }
+    registry["auto"] = HybridStrategy()  # auto routes after a hybrid search
     try:
         return registry[name]
     except KeyError:

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from glossa.domain import Language, ScoredChunk
 from glossa.inference.base import Usage
+from glossa.routing import RouteInfo
 
 AnswerFormat = Literal["prose", "short"]
 
@@ -59,6 +60,7 @@ class AskResult:
     timings_ms: dict[str, float]
     steps: int = 0
     budget_exhausted: bool = False
+    route: RouteInfo | None = None  # strategy auto: the routing decision
 
 
 def build_messages(

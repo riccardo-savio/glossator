@@ -97,3 +97,81 @@ def test_hybrid_rerank_returns_top_k_in_reranker_order(
 def test_hybrid_rerank_on_empty_corpus_skips_rerank(dbos_runtime, empty_corpus_it, scripted_chat):
     r = ask_wf(AskRequest(question="x", corpus_id="vuoto", strategy="hybrid+rerank"))
     assert r.answer == NO_CONTEXT_ANSWER["it"] and "rerank" not in r.timings_ms
+
+
+def _auto(**kw) -> AskRequest:
+    return AskRequest(question=QUESTION, corpus_id="gdpr", strategy="auto", **kw)
+
+
+def test_auto_answer_branch_matches_hybrid(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router
+):
+    cited = _retrieved_ids(conn)[0]
+    scripted_router.decisions = [{"route": "answer", "reason": "basta l'art. 6"}]
+    scripted_chat.responses = [{"answer": "Serve una base giuridica.", "citations": [cited]}] * 2
+    hybrid = ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr"))
+    auto = ask_wf(_auto())
+    assert auto.answer == hybrid.answer and auto.retrieved == hybrid.retrieved
+    assert auto.route is not None and auto.route.route == "answer"
+    assert auto.route.reason == "basta l'art. 6"
+    question, signals, language = scripted_router.received[0]
+    assert question == QUESTION and language == "it"
+    assert len(signals.headings) == len(auto.retrieved)
+
+
+def test_auto_router_usage_and_latency_counted(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router
+):
+    scripted_router.decisions = [
+        {"route": "answer", "reason": "ok", "usage": {"prompt_tokens": 7, "calls": 1}}
+    ]
+    scripted_chat.responses = [{"answer": "x", "citations": []}]
+    r = ask_wf(_auto())
+    assert r.usage.calls == 3  # embedding + router + generation
+    assert set(r.timings_ms) == {"retrieve", "route", "generate"}
+    assert r.route.usage.prompt_tokens == 7
+
+
+def test_auto_agent_branch_is_seeded(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router
+):
+    from tests.fakes import calls
+
+    seeded = _retrieved_ids(conn)[0]
+    scripted_router.decisions = [{"route": "agent", "reason": "manca un articolo"}]
+    scripted_chat.responses = [calls(("answer", {"text": "Risposta.", "citations": [seeded]}))]
+    r = ask_wf(_auto())
+    assert r.route.route == "agent" and r.steps == 1
+    assert [c.chunk_id for c in r.citations] == [seeded]
+    assert seeded in scripted_chat.received[0][1]["content"]
+
+
+def test_auto_no_results_skips_router(
+    dbos_runtime, empty_corpus_it, scripted_chat, scripted_router
+):
+    from tests.fakes import calls
+
+    scripted_chat.responses = [calls(("answer", {"text": "Non trovato.", "citations": []}))]
+    r = ask_wf(AskRequest(question=QUESTION, corpus_id="vuoto", strategy="auto"))
+    assert scripted_router.received == []
+    assert r.route.route == "agent" and r.route.reason == "no results"
+    assert r.answer == "Non trovato." and r.steps == 1
+    assert "Results of a first search" not in scripted_chat.received[0][1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("raised", "prefix"),
+    [
+        ("RAISE_INFERENCE", "router unavailable: InferenceError"),
+        ("RAISE_OUTPUT", "router output unusable"),
+    ],
+)
+def test_auto_router_failure_goes_to_agent(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router, raised, prefix
+):
+    from tests.fakes import calls
+
+    scripted_router.decisions = [{"route": "answer", "reason": raised}]
+    scripted_chat.responses = [calls(("answer", {"text": "Risposta.", "citations": []}))]
+    r = ask_wf(_auto())
+    assert r.route.route == "agent" and r.route.reason.startswith(prefix)

@@ -152,7 +152,7 @@ def ask(
     corpus_id: Annotated[str, typer.Argument(help="Corpus to query.")],
     question: Annotated[str, typer.Argument(help="The question.")],
     strategy: Annotated[
-        Literal["hybrid", "hybrid+rerank", "dense", "agentic"],
+        Literal["hybrid", "hybrid+rerank", "dense", "agentic", "auto"],
         typer.Option(help="Retrieval strategy."),
     ] = "hybrid",
     profile: Annotated[

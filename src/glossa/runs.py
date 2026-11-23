@@ -165,6 +165,23 @@ def _describe(name: str, output: Any) -> tuple[str, bool, Usage | None, float | 
             }
             summary = f"{output.name}: {_first_line(output.content)}"
             return summary, output.ok, output.usage, output.latency_ms, detail
+        case "route_signals_step":
+            return (
+                f"signals: {len(output.headings)} headings, "
+                f"{len(output.uncovered)} uncovered references",
+                True,
+                None,
+                None,
+                output.model_dump(mode="json"),
+            )
+        case "route_step":
+            return (
+                f"route → {output.route}: {output.reason}",
+                True,
+                output.usage,
+                output.latency_ms,
+                output.model_dump(mode="json"),
+            )
         case _:
             return name, True, None, None, {"output": to_jsonable_python(output, fallback=repr)}
 

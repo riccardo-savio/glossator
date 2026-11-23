@@ -1,14 +1,16 @@
 """Durable ``ask``: retrieve → generate, one checkpointed DBOS step each.
 
 The ``agentic`` strategy branches to ``run_agentic`` (a tool-calling loop, see
-``glossa.workflows.agentic``) right after the corpus step; the other strategies follow the
-path below.
+``glossa.workflows.agentic``) right after the corpus step. ``auto`` runs the hybrid search,
+then ``route_signals_step`` and ``route_step`` decide between answering from the results (the
+hybrid path) and ``run_agentic`` seeded with them. The other strategies follow the path below.
 
 ``retrieve_step`` returns the retrieved chunks (at most ``top_k``): they are the run's
 trace, inspectable in the workflow's step outputs. Timings are measured inside the steps,
 so the workflow body stays deterministic and branches only on step outputs.
 """
 
+import dataclasses
 import time
 
 from dbos import DBOS
@@ -21,11 +23,14 @@ from glossa.answer import (
     build_messages,
     validate_citations,
 )
-from glossa.domain import Corpus, ScoredChunk
+from glossa.domain import Corpus, Language, ScoredChunk
+from glossa.errors import InferenceError, LLMOutputError
 from glossa.inference.base import Usage
-from glossa.inference.factory import get_chat_model, get_embedder, get_reranker
+from glossa.inference.factory import get_chat_model, get_embedder, get_reranker, get_router
 from glossa.inference.rerank import rerank_chunks
+from glossa.routing import MAX_UNCOVERED, ROUTE_FALLBACK, RouteInfo, RouteSignals
 from glossa.store.repository import get_corpus
+from glossa.store.sections import uncovered_references
 from glossa.strategies.base import AskRequest, get_strategy
 from glossa.workflows.agentic import run_agentic
 from glossa.workflows.runtime import current_settings, open_connection
@@ -77,17 +82,40 @@ def generate_step(
     return raw, usage, (time.perf_counter() - start) * 1000
 
 
-@DBOS.workflow()
-def ask_wf(req: AskRequest) -> AskResult:
-    run_id = DBOS.workflow_id or ""
-    corpus = corpus_step(req.corpus_id)
-    if req.strategy == "agentic":
-        return run_agentic(req, corpus, run_id)
-    chunks, usage, retrieve_ms = retrieve_step(req)
-    timings = {"retrieve": retrieve_ms}
-    if req.strategy == "hybrid+rerank" and chunks:
-        chunks, rerank_ms = rerank_step(req.question, chunks, req.top_k)
-        timings["rerank"] = rerank_ms
+@DBOS.step()
+def route_signals_step(chunks: list[ScoredChunk]) -> RouteSignals:
+    """Headings of the results and the references they make that the results do not cover."""
+    with open_connection() as conn:
+        uncovered = uncovered_references(conn, [str(sc.chunk.id) for sc in chunks], MAX_UNCOVERED)
+    return RouteSignals(headings=[sc.chunk.heading for sc in chunks], uncovered=uncovered)
+
+
+@DBOS.step()
+def route_step(question: str, signals: RouteSignals, language: Language) -> RouteInfo:
+    """Ask the router; a failing or unusable router routes to the agent, saying why."""
+    start = time.perf_counter()
+    try:
+        info = get_router(current_settings()).decide(question, signals, language)
+    except InferenceError as exc:
+        info = RouteInfo(
+            route=ROUTE_FALLBACK, reason=f"router unavailable: {type(exc).__name__}: {exc}"
+        )
+    except LLMOutputError as exc:
+        usage = exc.usage if isinstance(exc.usage, Usage) else Usage()
+        info = RouteInfo(route=ROUTE_FALLBACK, reason=f"router output unusable: {exc}", usage=usage)
+    return info.model_copy(update={"latency_ms": (time.perf_counter() - start) * 1000})
+
+
+def _answer(
+    req: AskRequest,
+    corpus: Corpus,
+    run_id: str,
+    chunks: list[ScoredChunk],
+    usage: Usage,
+    timings: dict[str, float],
+    route: RouteInfo | None = None,
+) -> AskResult:
+    """Generate the cited answer from ``chunks`` (or say nothing was found)."""
     retrieved = [(str(sc.chunk.id), sc.score) for sc in chunks]
     if not chunks:
         return AskResult(
@@ -98,6 +126,7 @@ def ask_wf(req: AskRequest) -> AskResult:
             retrieved=retrieved,
             usage=usage,
             timings_ms=timings,
+            route=route,
         )
     raw, gen_usage, generate_ms = generate_step(req.question, chunks, req.answer_format)
     citations, dropped = validate_citations(raw, chunks)
@@ -109,4 +138,44 @@ def ask_wf(req: AskRequest) -> AskResult:
         retrieved=retrieved,
         usage=usage + gen_usage,
         timings_ms={**timings, "generate": generate_ms},
+        route=route,
     )
+
+
+def _auto(req: AskRequest, corpus: Corpus, run_id: str) -> AskResult:
+    chunks, usage, retrieve_ms = retrieve_step(req)
+    timings = {"retrieve": retrieve_ms}
+    if not chunks:
+        route = RouteInfo(route="agent", reason="no results")
+        seed: list[ScoredChunk] = []
+    else:
+        signals = route_signals_step(chunks)
+        route = route_step(req.question, signals, corpus.language)
+        usage += route.usage
+        timings["route"] = route.latency_ms
+        if route.route == "answer":
+            return _answer(req, corpus, run_id, chunks, usage, timings, route)
+        seed = chunks
+    result = run_agentic(req, corpus, run_id, seed=seed)
+    return dataclasses.replace(
+        result,
+        usage=usage + result.usage,
+        timings_ms={**timings, **result.timings_ms},
+        route=route,
+    )
+
+
+@DBOS.workflow()
+def ask_wf(req: AskRequest) -> AskResult:
+    run_id = DBOS.workflow_id or ""
+    corpus = corpus_step(req.corpus_id)
+    if req.strategy == "agentic":
+        return run_agentic(req, corpus, run_id)
+    if req.strategy == "auto":
+        return _auto(req, corpus, run_id)
+    chunks, usage, retrieve_ms = retrieve_step(req)
+    timings = {"retrieve": retrieve_ms}
+    if req.strategy == "hybrid+rerank" and chunks:
+        chunks, rerank_ms = rerank_step(req.question, chunks, req.top_k)
+        timings["rerank"] = rerank_ms
+    return _answer(req, corpus, run_id, chunks, usage, timings)

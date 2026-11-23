@@ -253,6 +253,7 @@ def fake_env(database_url: str) -> dict[str, str]:
         "GLOSSA_CHAT_FACTORY": "tests.fakes:fake_chat_factory",
         "GLOSSA_EMBEDDER_FACTORY": "tests.fakes:fake_embedder_factory",
         "GLOSSA_RERANKER_FACTORY": "tests.fakes:fake_reranker_factory",
+        "GLOSSA_ROUTER_FACTORY": "tests.fakes:fake_router_factory",
     }
 
 
@@ -344,3 +345,16 @@ def scripted_router_factory(settings):
     raw = os.environ.get("GLOSSA_TEST_ROUTES")
     decisions = json.loads(raw) if raw else [{"route": "answer", "reason": "fake"}] * 1000
     return ScriptedRouter(decisions)
+
+
+# Router a test installs for its duration (see the ``scripted_router`` fixture).
+_router_override: ScriptedRouter | None = None
+
+
+def set_router_override(router: ScriptedRouter | None) -> None:
+    global _router_override
+    _router_override = router
+
+
+def fake_router_factory(settings) -> ScriptedRouter:
+    return _router_override if _router_override is not None else scripted_router_factory(settings)

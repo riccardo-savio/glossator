@@ -176,6 +176,17 @@ def scripted_chat():
 
 
 @pytest.fixture
+def scripted_router():
+    """A ``ScriptedRouter`` served by ``fake_router_factory`` for the duration of one test."""
+    from tests.fakes import ScriptedRouter, set_router_override
+
+    router = ScriptedRouter()
+    set_router_override(router)
+    yield router
+    set_router_override(None)
+
+
+@pytest.fixture
 def empty_corpus_it(conn):
     from glossa.domain import Corpus
     from glossa.store.repository import upsert_corpus

@@ -40,6 +40,7 @@ VERSIONED_MODULES = (
     "glossa.domain",
     "glossa.eval.workflow",
     "glossa.inference.base",
+    "glossa.routing",
     "glossa.strategies.base",
     "glossa.workflows.agentic",
     "glossa.workflows.ask",

@@ -106,3 +106,26 @@ def test_get_run_describes_rerank_step(dbos_runtime, indexed_gdpr):
     step = next(s for s in get_run(DBOS, r.run_id).steps if s.name == "rerank_step")
     assert step.summary == "reranked to 2 chunks" and step.latency_ms is not None
     assert len(step.detail["chunks"]) == 2
+
+
+def test_get_run_describes_route_steps(dbos_runtime, indexed_gdpr, scripted_router):
+    scripted_router.decisions = [
+        {"route": "answer", "reason": "basta l'art. 6", "usage": {"prompt_tokens": 9, "calls": 1}}
+    ]
+    r = ask_wf(AskRequest(question="consenso", corpus_id="gdpr", strategy="auto"))
+    run = get_run(DBOS, r.run_id)
+    assert [s.name for s in run.steps] == [
+        "corpus_step",
+        "retrieve_step",
+        "route_signals_step",
+        "route_step",
+        "generate_step",
+    ]
+    assert (
+        run.steps[2].summary.startswith("signals: ")
+        and "uncovered references" in run.steps[2].summary
+    )
+    assert run.steps[3].summary == "route → answer: basta l'art. 6"
+    assert run.steps[3].usage.prompt_tokens == 9 and run.steps[3].latency_ms is not None
+    assert run.result.route.route == "answer"
+    run.model_dump(mode="json")

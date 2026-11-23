@@ -13,8 +13,8 @@ def test_child_run_id_is_deterministic():
     assert child_run_id("e1", "q1", "hybrid+rerank", "plain") == "e1:q1:hybrid+rerank:plain"
 
 
-def test_all_four_strategies_are_known():
-    assert set(STRATEGIES) == {"dense", "hybrid", "hybrid+rerank", "agentic"}
+def test_all_five_strategies_are_known():
+    assert set(STRATEGIES) == {"dense", "hybrid", "hybrid+rerank", "agentic", "auto"}
     assert cfg(strategies=list(STRATEGIES), profiles=["plain", "contextual"]).top_k == 8
 
 
