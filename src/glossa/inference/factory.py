@@ -7,6 +7,7 @@ from glossa.errors import ConfigError
 from glossa.inference.base import ChatModel, Embedder
 from glossa.inference.openai_compat import OpenAIChat, OpenAIEmbedder
 from glossa.inference.rerank import LocalReranker, RemoteReranker, Reranker
+from glossa.routing import ChatRouter, Router, SystemOneRouter
 
 
 def _load(path: str) -> Callable:
@@ -56,3 +57,17 @@ def get_reranker(settings: Settings) -> Reranker:
             settings.rerank_base_url, settings.rerank_api_key, settings.rerank_model
         )
     return _local_reranker(settings.rerank_model)
+
+
+def get_router(settings: Settings) -> Router:
+    """The router of the auto strategy; ``ROUTER_*`` values left unset fall back to ``LLM_*``."""
+    if settings.router_factory:
+        return _load(settings.router_factory)(settings)
+    base_url = settings.router_base_url or settings.llm_base_url
+    api_key = (
+        settings.router_api_key if settings.router_api_key is not None else settings.llm_api_key
+    )
+    model = settings.router_model or settings.llm_model
+    if settings.router_provider == "systemone":
+        return SystemOneRouter(base_url, api_key, model, settings.router_agent_threshold)
+    return ChatRouter(OpenAIChat(base_url, api_key, model, extra_body=settings.router_extra_body))

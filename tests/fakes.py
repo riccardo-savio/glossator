@@ -302,3 +302,45 @@ def unauthorized_embedder_factory(settings):
     return OpenAIEmbedder(
         settings.embed_base_url, "", settings.embed_model, settings.embed_dim, 8, http_client=client
     )
+
+
+class ScriptedRouter:
+    """Returns scripted routing decisions in order and records the questions it receives.
+
+    A decision whose ``reason`` is ``"RAISE_INFERENCE"`` or ``"RAISE_OUTPUT"`` raises
+    ``InferenceError`` or ``LLMOutputError`` instead. Every call appends a line to the file in
+    ``GLOSSA_TEST_ROUTER_LOG``, if set.
+    """
+
+    def __init__(self, decisions: list | None = None):
+        self.decisions = list(decisions or [])
+        self.received: list[tuple] = []
+
+    def decide(self, question, signals, language):
+        from glossa.errors import InferenceError
+        from glossa.routing import RouteInfo
+
+        log = os.environ.get("GLOSSA_TEST_ROUTER_LOG")
+        if log:
+            with open(log, "a") as f:
+                f.write("decide\n")
+        self.received.append((question, signals, language))
+        if len(self.received) > len(self.decisions):
+            raise AssertionError("ScriptedRouter ran out of decisions")
+        d = self.decisions[len(self.received) - 1]
+        info = d if isinstance(d, RouteInfo) else RouteInfo.model_validate(d)
+        if info.reason == "RAISE_INFERENCE":
+            raise InferenceError("router endpoint error: 401 fake")
+        if info.reason == "RAISE_OUTPUT":
+            raise LLMOutputError("fake unusable router output")
+        return info
+
+
+def scripted_router_factory(settings):
+    """A ScriptedRouter whose decisions come from ``GLOSSA_TEST_ROUTES`` (a JSON list).
+
+    Without it, every decision is ``answer`` (enough for tests that do not route).
+    """
+    raw = os.environ.get("GLOSSA_TEST_ROUTES")
+    decisions = json.loads(raw) if raw else [{"route": "answer", "reason": "fake"}] * 1000
+    return ScriptedRouter(decisions)
