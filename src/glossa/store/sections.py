@@ -5,6 +5,7 @@ from uuid import UUID
 
 import psycopg
 
+from glossa.chunking import _heading as chunk_heading
 from glossa.domain import Chunk, Section
 from glossa.errors import NotFoundError
 from glossa.store.repository import CHUNK_COLS, SECTION_COLS, row_to_chunk, row_to_section
@@ -173,3 +174,67 @@ def section_keys_for_chunks(conn: psycopg.Connection, chunk_ids: list[str]) -> d
         (chunk_ids,),
     ).fetchall()
     return {str(cid): key for cid, key in rows}
+
+
+_KEY_PART_WORDS = {"it": ("paragrafo {}", "lettera {})"), "en": ("paragraph {}", "point ({})")}
+
+
+def _key_part_label(part: str, language: str) -> str:
+    paragraph, point = _KEY_PART_WORDS.get(language, _KEY_PART_WORDS["en"])
+    kind, _, value = part.partition("-")
+    if kind == "par":
+        return paragraph.format(value)
+    if kind == "pt":
+        return point.format(value)
+    return part
+
+
+def uncovered_references(conn: psycopg.Connection, chunk_ids: list[str], limit: int) -> list[str]:
+    """Readable names of the sections the given chunks cite and no given chunk covers.
+
+    References are the resolved internal ones whose source is the section of a given chunk
+    or a descendant of it. A target is covered when a given chunk's section, in the same
+    document, has the target's key, a key under it or a key above it (``art-6`` covers
+    ``art-6/par-2`` and the other way round; ``art-6/par-1`` does not cover ``art-6/par-2``).
+    Names are the heading of the closest section with chunks at or above the target, followed
+    by the rest of the target's key ("..., paragrafo 1, lettera c)"); document order, at most
+    ``limit``.
+    """
+    if not chunk_ids:
+        return []
+    rows = conn.execute(
+        "WITH RECURSIVE retrieved AS ("
+        "  SELECT DISTINCT s.id, s.key, s.document_id FROM chunks c"
+        "  JOIN sections s ON s.id = c.section_id WHERE c.id = ANY(%(ids)s::uuid[])),"
+        " src AS ("
+        "  SELECT id FROM retrieved"
+        "  UNION SELECT s.id FROM sections s JOIN src ON s.parent_id = src.id),"
+        " targets AS ("
+        "  SELECT DISTINCT d.id, d.key, d.document_id, d.position FROM section_refs r"
+        "  JOIN src ON r.src_section_id = src.id"
+        "  JOIN sections d ON d.id = r.dst_section_id"
+        "  WHERE NOT r.external AND NOT EXISTS ("
+        "   SELECT 1 FROM retrieved x WHERE x.document_id = d.document_id"
+        "   AND (x.key = d.key OR x.key LIKE d.key || '/%%' OR d.key LIKE x.key || '/%%')))"
+        f" SELECT {_qualified(SECTION_COLS, 'ts')}, doc.title, h.key, h.heading, co.language"
+        " FROM targets t JOIN sections ts ON ts.id = t.id"
+        " JOIN documents doc ON doc.id = t.document_id"
+        " JOIN corpora co ON co.id = doc.corpus_id"
+        " LEFT JOIN LATERAL ("
+        "  SELECT a.key, c.heading FROM sections a JOIN chunks c ON c.section_id = a.id"
+        "  WHERE a.document_id = t.document_id"
+        "  AND (t.key = a.key OR t.key LIKE a.key || '/%%')"
+        "  ORDER BY length(a.key) DESC LIMIT 1) h ON true"
+        " ORDER BY t.document_id, t.position LIMIT %(limit)s",
+        {"ids": chunk_ids, "limit": limit},
+    ).fetchall()
+    labels = []
+    for row in rows:
+        target = row_to_section(row[:9])
+        title, base_key, heading, language = row[9:]
+        if base_key is None:  # no chunks at or above the target: name it from the section
+            labels.append(chunk_heading(target, None, title or ""))
+            continue
+        rest = [p for p in target.key[len(base_key) :].split("/") if p]
+        labels.append(", ".join([heading, *(_key_part_label(p, language) for p in rest)]))
+    return labels
