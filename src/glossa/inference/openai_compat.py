@@ -38,10 +38,16 @@ class OpenAIChat:
     """Chat model behind an OpenAI-compatible endpoint, returning schema-validated JSON."""
 
     def __init__(
-        self, base_url: str, api_key: str, model: str, http_client: httpx.Client | None = None
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        http_client: httpx.Client | None = None,
+        extra_body: dict | None = None,
     ):
         self._client = _client(base_url, api_key, http_client)
         self._model = model
+        self._extra_body = extra_body  # server-specific options, sent as they are
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
         with _model_span("chat", self._model) as span:
@@ -64,6 +70,7 @@ class OpenAIChat:
         for _ in range(2):
             try:
                 response = self._client.chat.completions.create(
+                    extra_body=self._extra_body,
                     model=self._model,
                     messages=messages,
                     response_format=response_format,
@@ -101,6 +108,7 @@ class OpenAIChat:
     ) -> tuple[AssistantTurn, Usage]:
         try:
             response = self._client.chat.completions.create(
+                extra_body=self._extra_body,
                 model=self._model,
                 messages=messages,
                 tools=[

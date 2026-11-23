@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     eval_concurrency: int = Field(default=2, ge=1)
     eval_rate_limit: int | None = Field(default=None, ge=1)
     eval_judge_model: str | None = None
+    router_provider: Literal["chat", "systemone"] = "chat"
+    router_model: str | None = None
+    router_base_url: str | None = None
+    router_api_key: str | None = None
+    router_extra_body: dict | None = None
+    router_agent_threshold: float = Field(default=0.5, ge=0, le=1)
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
     )
@@ -35,6 +41,7 @@ class Settings(BaseSettings):
     chat_factory: str | None = Field(default=None, validation_alias="GLOSSA_CHAT_FACTORY")
     embedder_factory: str | None = Field(default=None, validation_alias="GLOSSA_EMBEDDER_FACTORY")
     reranker_factory: str | None = Field(default=None, validation_alias="GLOSSA_RERANKER_FACTORY")
+    router_factory: str | None = Field(default=None, validation_alias="GLOSSA_ROUTER_FACTORY")
 
 
 @lru_cache

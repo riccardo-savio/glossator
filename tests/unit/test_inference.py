@@ -454,3 +454,26 @@ def test_scripted_chat_complete_json_usage_and_copy():
     _, usage = chat_.complete_json(msgs, Answer)
     msgs.append({"role": "user", "content": "more"})
     assert usage == Usage(4, 2, 1) and chat_.received == [MSGS]
+
+
+EXTRA = {"chat_template_kwargs": {"enable_thinking": False}}
+
+
+def test_extra_body_is_sent_with_json_completions():
+    mock = Mock(chat_handler('{"answer": "hi", "citations": []}'))
+    c = OpenAIChat("http://x/v1", "", "m", http_client=mock.client, extra_body=EXTRA)
+    c.complete_json(MSGS, Answer)
+    assert mock.requests[0]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_extra_body_is_sent_with_tool_completions():
+    mock = Mock(chat_handler("plain text"))
+    c = OpenAIChat("http://x/v1", "", "m", http_client=mock.client, extra_body=EXTRA)
+    c.complete_tools(MSGS, [ToolSpec(name="t", description="d", parameters={"type": "object"})])
+    assert mock.requests[0]["chat_template_kwargs"] == {"enable_thinking": False}
+
+
+def test_no_extra_body_by_default():
+    mock = Mock(chat_handler('{"answer": "hi", "citations": []}'))
+    chat(mock).complete_json(MSGS, Answer)
+    assert "chat_template_kwargs" not in mock.requests[0]

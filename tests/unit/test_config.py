@@ -47,3 +47,49 @@ def test_settings_reject_zero_concurrency_and_rate_limit(monkeypatch, name):
     monkeypatch.setenv(name, "0")
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def _base_env(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossa")
+    monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
+    monkeypatch.setenv("LLM_MODEL", "m")
+    monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
+    monkeypatch.setenv("EMBED_MODEL", "e")
+    monkeypatch.setenv("EMBED_DIM", "8")
+    for name in (
+        "ROUTER_PROVIDER",
+        "ROUTER_MODEL",
+        "ROUTER_BASE_URL",
+        "ROUTER_API_KEY",
+        "ROUTER_EXTRA_BODY",
+        "ROUTER_AGENT_THRESHOLD",
+        "GLOSSA_ROUTER_FACTORY",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_router_settings_defaults(monkeypatch):
+    _base_env(monkeypatch)
+    s = Settings(_env_file=None)
+    assert s.router_provider == "chat" and s.router_agent_threshold == 0.5
+    assert s.router_model is None and s.router_base_url is None and s.router_api_key is None
+    assert s.router_extra_body is None and s.router_factory is None
+
+
+def test_router_settings_read_env(monkeypatch):
+    _base_env(monkeypatch)
+    monkeypatch.setenv("ROUTER_PROVIDER", "systemone")
+    monkeypatch.setenv("ROUTER_EXTRA_BODY", '{"a": 1}')
+    monkeypatch.setenv("ROUTER_AGENT_THRESHOLD", "0.3")
+    monkeypatch.setenv("GLOSSA_ROUTER_FACTORY", "pkg.mod:make_router")
+    s = Settings(_env_file=None)
+    assert s.router_provider == "systemone" and s.router_extra_body == {"a": 1}
+    assert s.router_agent_threshold == 0.3 and s.router_factory == "pkg.mod:make_router"
+
+
+@pytest.mark.parametrize("value", ["1.5", "-0.1"])
+def test_router_threshold_out_of_range_is_rejected(monkeypatch, value):
+    _base_env(monkeypatch)
+    monkeypatch.setenv("ROUTER_AGENT_THRESHOLD", value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
