@@ -72,15 +72,13 @@ class _ChatRoute(BaseModel):
 
 _CHAT_SYSTEM = (
     "You are the router of a question-answering system over a document collection. "
-    "A first search has run; you see the question, the passages it found (heading and the "
-    "opening of the text) and the provisions those passages cite that the search did not "
-    "bring. The answer is written from the whole passages, so a detail missing from an "
-    "opening may well come later in the passage. "
-    'Choose "agent" only when something the question depends on has no passage among those '
-    "found: an entity, person, work, event or provision it names or implies, or a cited "
-    "provision listed as not brought. Do not guess what a passage contains beyond its heading "
-    'and opening, and do not choose "agent" only because a specific detail (a date, a number, '
-    'a name) is not in an opening. Otherwise choose "answer". '
+    "A first search has run; you see the question, the passages it found (heading and opening "
+    "text) and "
+    "the provisions those passages cite that the search did not bring. "
+    "Judge only on the text shown: do not guess what a passage likely contains beyond it. "
+    'Choose "agent" when answering needs provisions or facts the found passages do not cover, '
+    "for example a cited article the question depends on, or a second fact to connect; "
+    'choose "answer" when the found passages are enough. '
     "Write `reason` as one sentence in {language}, naming what is missing or why it is enough. "
     'Reply with a JSON object: {{"route": "answer" | "agent", "reason": string}}.'
 )
