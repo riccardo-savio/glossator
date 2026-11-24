@@ -148,3 +148,16 @@ def test_report_renders_router_table_only_with_auto_rows():
     with_auto = plain + [row(strategy="auto", route="agent", correct=True)]
     md = render_markdown(aggregate(with_auto, {}), {}, None, router_rows(with_auto, {}))
     assert "Router" in md and "agent share" in md and "| auto |" in md
+
+
+def test_router_rows_split_model_and_router_tokens():
+    from glossa.eval.report import router_rows
+
+    rows = [
+        _q("a", "auto", route="agent", prompt_tokens=9000, router_prompt_tokens=4000),
+        _q("b", "auto", route="answer", prompt_tokens=3000, router_prompt_tokens=1000),
+    ]
+    [r] = router_rows(rows, {"e": "d"})
+    assert r.router_tokens_in == 2500 and r.model_tokens_in == 3500
+    md = render_markdown(aggregate(rows, {}), {}, None, [r])
+    assert "model tok in" in md and "| 3500 |" in md

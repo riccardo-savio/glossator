@@ -111,6 +111,7 @@ class RouterRow(BaseModel):
     missed: int = 0
     wasted: int = 0
     router_tokens_in: float | None = None
+    model_tokens_in: float | None = None  # input tokens of the run without the router's
     agent_share_by_tag: dict[str, float] = {}
 
 
@@ -166,6 +167,11 @@ def router_rows(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Rou
                 missed=missed,
                 wasted=wasted,
                 router_tokens_in=_mean(r.router_prompt_tokens for r in group),
+                model_tokens_in=_mean(
+                    r.prompt_tokens - (r.router_prompt_tokens or 0)
+                    for r in group
+                    if r.prompt_tokens is not None
+                ),
                 agent_share_by_tag={t: statistics.fmean(v) for t, v in sorted(tags.items())},
             )
         )
@@ -269,7 +275,8 @@ def render_markdown(
 
 def _router_table(rows: list[RouterRow]) -> list[str]:
     header = ["dataset", "strategy", "profile", "n", "agent share", "right (answer)"]
-    header += ["right (agent)", "missed", "wasted", "router tok in", "agent share by tag"]
+    header += ["right (agent)", "missed", "wasted", "router tok in", "model tok in"]
+    header += ["agent share by tag"]
     body = [
         [
             r.dataset,
@@ -282,6 +289,7 @@ def _router_table(rows: list[RouterRow]) -> list[str]:
             str(r.missed),
             str(r.wasted),
             _fmt(r.router_tokens_in, 0),
+            _fmt(r.model_tokens_in, 0),
             ", ".join(f"{t} {v:.2f}" for t, v in r.agent_share_by_tag.items()) or MISSING,
         ]
         for r in rows

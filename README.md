@@ -247,7 +247,10 @@ When the report holds `auto` runs, a router table follows, one row per dataset Ã
   `wasted`: routed to `agent` while `hybrid` was already right. Runs are paired by dataset,
   question and profile across all the reported evals, so an eval of `auto` alone can be
   reported together with an earlier eval of `hybrid` and `agentic`;
-- `router tok in`: mean router input tokens per question (already included in `tok in`).
+- `router tok in`: mean router input tokens per question (already included in `tok in`);
+  `model tok in`: the rest of `tok in`, the tokens of the chat model that answers and runs
+  the agent. The two are apart because the routers may run on different hardware: the
+  `systemone` classifier can run on CPU, while the chat model usually takes a GPU.
 
 The last table is the ingestion cost per corpus and profile: embedding tokens, and for
 `contextual` the tokens and calls spent writing chunk contexts (plus `USD` with prices).
