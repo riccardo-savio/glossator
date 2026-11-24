@@ -28,7 +28,7 @@ from glossa.errors import InferenceError, LLMOutputError
 from glossa.inference.base import Usage
 from glossa.inference.factory import get_chat_model, get_embedder, get_reranker, get_router
 from glossa.inference.rerank import rerank_chunks
-from glossa.routing import MAX_UNCOVERED, ROUTE_FALLBACK, RouteInfo, RouteSignals
+from glossa.routing import EXCERPT_CHARS, MAX_UNCOVERED, ROUTE_FALLBACK, RouteInfo, RouteSignals
 from glossa.store.repository import get_corpus
 from glossa.store.sections import uncovered_references
 from glossa.strategies.base import AskRequest, get_strategy
@@ -87,7 +87,11 @@ def route_signals_step(chunks: list[ScoredChunk]) -> RouteSignals:
     """Headings of the results and the references they make that the results do not cover."""
     with open_connection() as conn:
         uncovered = uncovered_references(conn, [str(sc.chunk.id) for sc in chunks], MAX_UNCOVERED)
-    return RouteSignals(headings=[sc.chunk.heading for sc in chunks], uncovered=uncovered)
+    return RouteSignals(
+        headings=[sc.chunk.heading for sc in chunks],
+        excerpts=[" ".join(sc.chunk.text.split())[:EXCERPT_CHARS] for sc in chunks],
+        uncovered=uncovered,
+    )
 
 
 @DBOS.step()

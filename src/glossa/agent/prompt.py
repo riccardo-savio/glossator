@@ -49,13 +49,15 @@ def build_agent_messages(
 
 
 SEED_INTRO = (
-    "Results of a first search for the question: cite them like tool results, "
-    "and search or read further only for what they do not cover."
+    "Results of a first search for the question, as short excerpts: cite them like tool "
+    "results, read a whole section with `read_section` when an excerpt is not enough, and "
+    "search further only for what they do not cover."
 )
+SEED_EXCERPT_CHARS = 500
 
 
 def _user_message(question: str, seed: list[ScoredChunk] | tuple[ScoredChunk, ...]) -> str:
     if not seed:
         return f"Question: {question}"
-    blocks = "\n\n".join(format_chunk_block(sc) for sc in seed)
+    blocks = "\n\n".join(format_chunk_block(sc, SEED_EXCERPT_CHARS) for sc in seed)
     return f"Question: {question}\n\n{SEED_INTRO}\n\n{blocks}"

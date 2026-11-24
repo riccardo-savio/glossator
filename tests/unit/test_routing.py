@@ -168,3 +168,18 @@ def test_get_router_systemone_uses_router_settings(monkeypatch):
 def test_get_router_factory_override(monkeypatch):
     s = _settings(monkeypatch, GLOSSA_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
     assert type(get_router(s)).__name__ == "ScriptedRouter"
+
+
+def test_chat_router_shows_excerpts_with_headings():
+    chat = ScriptedChat([{"route": "answer", "reason": "ok"}])
+    signals = RouteSignals(
+        headings=["Andlang"], excerpts=["Andlang is a hall in Norse myth."], uncovered=[]
+    )
+    ChatRouter(chat).decide("Q?", signals, "en")
+    assert "Andlang: Andlang is a hall in Norse myth." in chat.received[0][-1]["content"]
+
+
+def test_chat_router_tells_not_to_guess_from_titles():
+    chat = ScriptedChat([{"route": "answer", "reason": "ok"}])
+    ChatRouter(chat).decide("Q?", SIGNALS, "en")
+    assert "do not guess" in chat.received[0][0]["content"].lower()

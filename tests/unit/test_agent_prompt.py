@@ -67,8 +67,8 @@ def test_seed_blocks_in_user_message():
     msgs = build_agent_messages("Quando?", CORPUS, ["search", "answer"], 8, seed=seed)
     user = msgs[1]["content"]
     assert user.startswith("Question: Quando?\n")
-    assert "Results of a first search for the question:" in user
-    assert format_chunk_block(seed[0]) in user
+    assert "Results of a first search for the question" in user
+    assert format_chunk_block(seed[0], 500) in user
     assert f"[{seed[0].chunk.id}]" in user and f"(section {seed[0].chunk.section_id})" in user
 
 
@@ -76,3 +76,13 @@ def test_unseeded_prompt_unchanged():
     assert build_agent_messages("q", CORPUS, ["search", "answer"], 8, seed=[]) == (
         build_agent_messages("q", CORPUS, ["search", "answer"], 8)
     )
+
+
+def test_seed_blocks_are_short_excerpts():
+    from glossa.agent.prompt import SEED_EXCERPT_CHARS
+
+    [seed] = _seed()
+    long = seed.model_copy(update={"chunk": seed.chunk.model_copy(update={"text": "x" * 5000})})
+    user = build_agent_messages("q", CORPUS, ["search", "answer"], 8, seed=[long])[1]["content"]
+    assert "x" * SEED_EXCERPT_CHARS in user and "x" * (SEED_EXCERPT_CHARS + 1) not in user
+    assert f"read_section {long.chunk.section_id}" in user

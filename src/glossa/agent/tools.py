@@ -144,20 +144,17 @@ def _section(conn: psycopg.Connection, corpus: Corpus, args: dict) -> Section:
         return get_section(conn, corpus.id, owner)
 
 
-def _snippet(chunk: Chunk) -> str:
-    if len(chunk.text) <= SNIPPET_CHARS:
+def _snippet(chunk: Chunk, limit: int | None = None) -> str:
+    limit = SNIPPET_CHARS if limit is None else limit
+    if len(chunk.text) <= limit:
         return chunk.text
-    return (
-        chunk.text[:SNIPPET_CHARS]
-        + f"… (truncated: read_section {chunk.section_id} for the full text)"
-    )
+    return chunk.text[:limit] + f"… (truncated: read_section {chunk.section_id} for the full text)"
 
 
-def format_chunk_block(sc: ScoredChunk) -> str:
-    """A chunk as search results show it: id, heading, section id, then the (cut) text."""
-    return (
-        f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})\n{_snippet(sc.chunk)}"
-    )
+def format_chunk_block(sc: ScoredChunk, limit: int | None = None) -> str:
+    """A chunk as search shows it: id, heading, section id, then the text cut at ``limit``."""
+    head = f"[{sc.chunk.id}] {sc.chunk.heading} (section {sc.chunk.section_id})"
+    return f"{head}\n{_snippet(sc.chunk, limit)}"
 
 
 def _search(

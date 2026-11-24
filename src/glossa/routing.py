@@ -21,6 +21,7 @@ from glossa.inference.base import ChatModel, Usage
 Route = Literal["answer", "agent"]
 ROUTE_FALLBACK: Route = "agent"
 MAX_UNCOVERED = 10
+EXCERPT_CHARS = 300  # text of each result the router sees, after its heading
 
 _LANGUAGE_NAMES: dict[Language, str] = {"it": "Italian", "en": "English"}
 
@@ -30,6 +31,7 @@ class RouteSignals(BaseModel):
 
     headings: list[str]
     uncovered: list[str]
+    excerpts: list[str] = []  # opening text of each result, same order as ``headings``
 
 
 class RouteInfo(BaseModel):
@@ -47,11 +49,18 @@ class Router(Protocol):
 
 
 def _evidence(question: str, signals: RouteSignals) -> str:
-    headings = "\n".join(f"- {h}" for h in signals.headings) or "- none"
+    excerpts = signals.excerpts or [""] * len(signals.headings)
+    headings = (
+        "\n".join(
+            f"- {h}: {e}" if e else f"- {h}"
+            for h, e in zip(signals.headings, excerpts, strict=False)
+        )
+        or "- none"
+    )
     uncovered = "\n".join(f"- {u}" for u in signals.uncovered) or "- none"
     return (
         f"Question: {question}\n\n"
-        f"Headings of the passages found by a first search, best first:\n{headings}\n\n"
+        f"Passages found by a first search, best first (heading: opening text):\n{headings}\n\n"
         f"Provisions those passages cite that the search did not bring:\n{uncovered}"
     )
 
@@ -63,8 +72,10 @@ class _ChatRoute(BaseModel):
 
 _CHAT_SYSTEM = (
     "You are the router of a question-answering system over a document collection. "
-    "A first search has run; you see the question, the headings of the passages it found and "
+    "A first search has run; you see the question, the passages it found (heading and opening "
+    "text) and "
     "the provisions those passages cite that the search did not bring. "
+    "Judge only on the text shown: do not guess what a passage likely contains beyond it. "
     'Choose "agent" when answering needs provisions or facts the found passages do not cover, '
     "for example a cited article the question depends on, or a second fact to connect; "
     'choose "answer" when the found passages are enough. '

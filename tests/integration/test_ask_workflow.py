@@ -175,3 +175,16 @@ def test_auto_router_failure_goes_to_agent(
     scripted_chat.responses = [calls(("answer", {"text": "Risposta.", "citations": []}))]
     r = ask_wf(_auto())
     assert r.route.route == "agent" and r.route.reason.startswith(prefix)
+
+
+def test_auto_router_sees_excerpts(
+    dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router
+):
+    from glossa.routing import EXCERPT_CHARS
+
+    scripted_router.decisions = [{"route": "answer", "reason": "ok"}]
+    scripted_chat.responses = [{"answer": "x", "citations": []}]
+    r = ask_wf(_auto())
+    _, signals, _ = scripted_router.received[0]
+    assert len(signals.excerpts) == len(signals.headings) == len(r.retrieved)
+    assert all(0 < len(e) <= EXCERPT_CHARS for e in signals.excerpts)
