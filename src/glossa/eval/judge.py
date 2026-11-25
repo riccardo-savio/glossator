@@ -53,5 +53,8 @@ def get_judge_model(settings: Settings) -> ChatModel:
     if settings.chat_factory:
         return get_chat_model(settings)
     return OpenAIChat(
-        settings.llm_base_url, settings.llm_api_key, settings.eval_judge_model or settings.llm_model
+        settings.llm_base_url,
+        settings.llm_api_key,
+        settings.eval_judge_model or settings.llm_model,
+        timeout_s=settings.llm_timeout_s,
     )

@@ -42,6 +42,7 @@ class RouteInfo(BaseModel):
     p_agent: float | None = None
     usage: Usage = Usage()
     latency_ms: float = 0.0
+    router: str | None = None  # which router decided, see ``router_label``
 
 
 class Router(Protocol):
@@ -160,12 +161,13 @@ class SystemOneRouter:
         model: str,
         threshold: float,
         http_client: httpx.Client | None = None,
+        timeout_s: float = 30.0,
     ):
         self.url = base_url.rstrip("/") + "/systemone"
         self.model = model
         self.threshold = threshold
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        self._client = http_client or httpx.Client(timeout=60)
+        self._client = http_client or httpx.Client(timeout=timeout_s)
 
     def decide(self, question: str, signals: RouteSignals, language: Language) -> RouteInfo:
         body = {

@@ -8,7 +8,7 @@ from tests.fakes import ScriptedChat
 from glossa.config import Settings
 from glossa.errors import InferenceError, LLMOutputError
 from glossa.inference.base import Usage
-from glossa.inference.factory import get_router
+from glossa.inference.factory import get_router, router_label
 from glossa.routing import ChatRouter, RouteSignals, SystemOneRouter
 
 SIGNALS = RouteSignals(
@@ -183,3 +183,43 @@ def test_chat_router_tells_not_to_guess_from_titles():
     chat = ScriptedChat([{"route": "answer", "reason": "ok"}])
     ChatRouter(chat).decide("Q?", SIGNALS, "en")
     assert "do not guess" in chat.received[0][0]["content"].lower()
+
+
+def test_get_router_chat_has_short_timeout_and_no_retries(monkeypatch):
+    router = get_router(_settings(monkeypatch, ROUTER_TIMEOUT_S="7"))
+    client = router.chat._client  # type: ignore[attr-defined]
+    assert client.timeout.read == 7 and client.max_retries == 0
+
+
+def test_get_router_systemone_uses_router_timeout(monkeypatch):
+    s = _settings(monkeypatch, ROUTER_PROVIDER="systemone", ROUTER_TIMEOUT_S="7")
+    assert get_router(s)._client.timeout.read == 7  # type: ignore[attr-defined]
+
+
+def test_router_key_does_not_follow_llm_key_to_another_host(monkeypatch):
+    s = _settings(monkeypatch, ROUTER_PROVIDER="systemone", ROUTER_BASE_URL="http://s1/v1")
+    assert get_router(s)._headers == {}  # type: ignore[attr-defined]
+    chat = get_router(_settings(monkeypatch, ROUTER_PROVIDER="chat"))
+    assert chat.chat._client.api_key == "not-needed"  # type: ignore[attr-defined]
+    monkeypatch.delenv("ROUTER_BASE_URL")
+    chat = get_router(_settings(monkeypatch, ROUTER_PROVIDER="chat"))
+    assert chat.chat._client.api_key == "llm-key"  # type: ignore[attr-defined]
+
+
+def test_router_key_falls_back_with_the_llm_url(monkeypatch):
+    monkeypatch.delenv("ROUTER_BASE_URL", raising=False)
+    s = _settings(monkeypatch, ROUTER_PROVIDER="systemone")
+    assert get_router(s)._headers == {"Authorization": "Bearer llm-key"}  # type: ignore[attr-defined]
+
+
+def test_router_label_names_backend_model_and_threshold(monkeypatch):
+    assert router_label(_settings(monkeypatch)) == "chat m"
+    s = _settings(
+        monkeypatch,
+        ROUTER_PROVIDER="systemone",
+        ROUTER_MODEL="wald-4b",
+        ROUTER_AGENT_THRESHOLD="0.7",
+    )
+    assert router_label(s) == "systemone wald-4b 0.7"
+    s = _settings(monkeypatch, GLOSSA_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
+    assert router_label(s) == "tests.fakes:scripted_router_factory"

@@ -11,12 +11,24 @@ from glossa.telemetry import genai_span, record_usage
 _SNIPPET_CHARS = 200
 
 
-def _client(base_url: str, api_key: str, http_client: httpx.Client | None) -> openai.OpenAI:
-    # The SDK requires a non-empty key; local servers usually ignore it.
+DEFAULT_TIMEOUT_S = 180.0
+CONNECT_TIMEOUT_S = 10.0
+
+
+def _client(
+    base_url: str,
+    api_key: str,
+    http_client: httpx.Client | None,
+    timeout_s: float = DEFAULT_TIMEOUT_S,
+    max_retries: int = 2,
+) -> openai.OpenAI:
+    # The SDK requires a non-empty key; local servers usually ignore it. Its default timeout
+    # (600 s per attempt) would hold a run for half an hour on a connection that went dead.
     return openai.OpenAI(
         base_url=base_url,
         api_key=api_key or "not-needed",
-        max_retries=2,
+        max_retries=max_retries,
+        timeout=httpx.Timeout(timeout_s, connect=CONNECT_TIMEOUT_S),
         http_client=http_client,
     )
 
@@ -44,8 +56,10 @@ class OpenAIChat:
         model: str,
         http_client: httpx.Client | None = None,
         extra_body: dict | None = None,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+        max_retries: int = 2,
     ):
-        self._client = _client(base_url, api_key, http_client)
+        self._client = _client(base_url, api_key, http_client, timeout_s, max_retries)
         self._model = model
         self._extra_body = extra_body  # server-specific options, sent as they are
 
@@ -166,8 +180,9 @@ class OpenAIEmbedder:
         dim: int,
         batch_size: int,
         http_client: httpx.Client | None = None,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
     ):
-        self._client = _client(base_url, api_key, http_client)
+        self._client = _client(base_url, api_key, http_client, timeout_s)
         self._model = model
         self.dim = dim
         self._batch_size = batch_size

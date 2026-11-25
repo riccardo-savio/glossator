@@ -477,3 +477,13 @@ def test_no_extra_body_by_default():
     mock = Mock(chat_handler('{"answer": "hi", "citations": []}'))
     chat(mock).complete_json(MSGS, Answer)
     assert "chat_template_kwargs" not in mock.requests[0]
+
+
+def test_model_clients_have_a_bounded_timeout():
+    s = settings_with()
+    assert s.llm_timeout_s == 180
+    assert get_chat_model(s)._client.timeout.read == 180  # type: ignore[attr-defined]
+    assert get_embedder(s)._client.timeout.read == 180  # type: ignore[attr-defined]
+    s = settings_with(LLM_TIMEOUT_S="60")
+    assert get_chat_model(s)._client.timeout.read == 60  # type: ignore[attr-defined]
+    assert get_chat_model(s)._client.timeout.connect == 10  # type: ignore[attr-defined]

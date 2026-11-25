@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     embed_dim: int
     data_dir: Path = Field(default=Path("data"), validation_alias="GLOSSA_DATA_DIR")
     embed_batch_size: int = 64
+    # Seconds to wait for a chat or embedding response (connect: 10 s), per attempt.
+    llm_timeout_s: float = Field(default=180, gt=0)
     ingest_concurrency: int = 2
     context_concurrency: int = Field(default=4, ge=1)
     rerank_provider: Literal["local", "remote"] = "local"
@@ -34,6 +36,8 @@ class Settings(BaseSettings):
     router_api_key: str | None = None
     router_extra_body: dict | None = None
     router_agent_threshold: float = Field(default=0.5, ge=0, le=1)
+    # Seconds to wait for a response; a router call is short and falls back to the agent.
+    router_timeout_s: float = Field(default=30, gt=0)
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
     )

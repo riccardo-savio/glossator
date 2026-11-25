@@ -27,7 +27,12 @@ def _load(path: str) -> Callable:
 def get_chat_model(settings: Settings) -> ChatModel:
     if settings.chat_factory:
         return _load(settings.chat_factory)(settings)
-    return OpenAIChat(settings.llm_base_url, settings.llm_api_key, settings.llm_model)
+    return OpenAIChat(
+        settings.llm_base_url,
+        settings.llm_api_key,
+        settings.llm_model,
+        timeout_s=settings.llm_timeout_s,
+    )
 
 
 def get_embedder(settings: Settings) -> Embedder:
@@ -39,6 +44,7 @@ def get_embedder(settings: Settings) -> Embedder:
         settings.embed_model,
         settings.embed_dim,
         settings.embed_batch_size,
+        timeout_s=settings.llm_timeout_s,
     )
 
 
@@ -59,15 +65,45 @@ def get_reranker(settings: Settings) -> Reranker:
     return _local_reranker(settings.rerank_model)
 
 
+def router_label(settings: Settings) -> str:
+    """Names the configured router: ``chat <model>``, ``systemone <model> <threshold>``, or the
+    factory path. Recorded with each decision so that evals can tell routers apart."""
+    if settings.router_factory:
+        return settings.router_factory
+    model = settings.router_model or settings.llm_model
+    if settings.router_provider == "systemone":
+        return f"systemone {model} {settings.router_agent_threshold:g}"
+    return f"chat {model}"
+
+
 def get_router(settings: Settings) -> Router:
-    """The router of the auto strategy; ``ROUTER_*`` values left unset fall back to ``LLM_*``."""
+    """The router of the auto strategy; ``ROUTER_*`` values left unset fall back to ``LLM_*``.
+
+    The LLM key follows only the LLM URL: a router on another host gets ``ROUTER_API_KEY`` or
+    no key, never the LLM's. A router call is short and a failure routes to the agent, so it
+    gets its own timeout and no retries.
+    """
     if settings.router_factory:
         return _load(settings.router_factory)(settings)
     base_url = settings.router_base_url or settings.llm_base_url
-    api_key = (
-        settings.router_api_key if settings.router_api_key is not None else settings.llm_api_key
-    )
+    if settings.router_api_key is not None:
+        api_key = settings.router_api_key
+    elif settings.router_base_url is None:
+        api_key = settings.llm_api_key
+    else:
+        api_key = ""
     model = settings.router_model or settings.llm_model
+    timeout_s = settings.router_timeout_s
     if settings.router_provider == "systemone":
-        return SystemOneRouter(base_url, api_key, model, settings.router_agent_threshold)
-    return ChatRouter(OpenAIChat(base_url, api_key, model, extra_body=settings.router_extra_body))
+        return SystemOneRouter(
+            base_url, api_key, model, settings.router_agent_threshold, timeout_s=timeout_s
+        )
+    chat = OpenAIChat(
+        base_url,
+        api_key,
+        model,
+        extra_body=settings.router_extra_body,
+        timeout_s=timeout_s,
+        max_retries=0,
+    )
+    return ChatRouter(chat)
