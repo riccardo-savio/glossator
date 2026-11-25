@@ -112,8 +112,9 @@ reason saying so: the router never makes an ask fail.
 Two routers, chosen with `ROUTER_PROVIDER`:
 
 - `chat` (default) asks a chat model for `{"route", "reason"}`, the reason being one sentence
-  in the question's language. `ROUTER_MODEL`, `ROUTER_BASE_URL` and `ROUTER_API_KEY` default to
-  the `LLM_*` ones; `ROUTER_EXTRA_BODY` adds server-specific options, for example
+  in the corpus language. `ROUTER_MODEL`, `ROUTER_BASE_URL` and `ROUTER_API_KEY` default to
+  the `LLM_*` ones (the API key only while the URL does too: a router on another host never
+  gets `LLM_API_KEY`); `ROUTER_EXTRA_BODY` adds server-specific options, for example
   `{"chat_template_kwargs": {"enable_thinking": false}}` to run a Qwen3 model without its
   thinking phase, which makes routing several times faster.
 - `systemone` calls a System One classification endpoint (`<ROUTER_BASE_URL>/systemone`) with
@@ -123,9 +124,15 @@ Two routers, chosen with `ROUTER_PROVIDER`:
 
 `chat` is the default because it works with any OpenAI-compatible endpoint. Where a System
 One endpoint is available, `systemone` with the default threshold is the recommended
-setting: in the evaluation below it sends fewer questions to the agent, wastes fewer agent
-runs and, since the classifier runs on CPU, leaves the GPU to the chat model, which then
-spends about half the tokens of `agentic` on HotpotQA (see Results).
+setting: in the evaluation below it sends fewer questions to the agent and wastes fewer
+agent runs, and since the classifier runs on CPU the GPU that serves the chat model gets
+about half the input tokens of `agentic` on HotpotQA. Counting the classifier's own tokens
+too, `auto` with `systemone` reads more tokens than `agentic` (see Results): the saving is
+in GPU time, not in tokens.
+
+A router call has its own timeout, `ROUTER_TIMEOUT_S` (default 30 s), and no retries, since
+a failure only sends the question to the agent; chat and embedding calls wait up to
+`LLM_TIMEOUT_S` (default 180 s) per attempt.
 
 The decision is part of the run: `glossa ask` prints `route: agent — <reason>` before the
 answer, `--json`, MCP and HTTP results carry a `route` object (`route`, `reason`, `p_agent`,
@@ -246,7 +253,10 @@ table has one row per dataset x strategy x profile (`n` runs, `err` failed ones)
   The ingestion `USD` column prices embedding tokens with `--price-in` too (the chat input
   price), so it is only a rough figure unless the embedding model costs the same.
 
-When the report holds `auto` runs, a router table follows, one row per dataset × profile:
+`auto` rows name the router that decided them, e.g. `auto (systemone wald-4b 0.5)`, so evals
+of the same dataset with different routers stay apart (runs from before the router was
+recorded show plain `auto`). When the report holds `auto` runs, a router table follows, one
+row per dataset × router × profile:
 
 - `agent share`: share of questions routed to the agent (and `agent share by tag`, per tag
   of the dataset, e.g. `single` / `reference` in the reviewed set);
@@ -277,7 +287,12 @@ whose chunk contexts were written by `gpt-5-mini`. `auto` ran twice: with the `c
 strategy, and with the `systemone` router (`wald-4b`, threshold 0.5) in `eu-law-2-s1b` and
 `hotpot-2-s1b`, `auto` alone. The router prompt, the excerpt lengths and the agent's seed
 were tuned on HotpotQA questions 101–200 only (a separate corpus, `hotpot-dev`); none of the
-questions below was used for tuning.
+questions below was used for tuning. Two choices were made after these results, though: the
+recommended router (on the tuning slice the planned rule, highest F1, picked `chat`: 0.82
+against 0.78), and the threshold, left at 0.5 where the tuning slice had the fewest missed
+plus wasted runs at 0.7 (on the runs below, 0.7 would send 3 of 50 eu-law questions and 9–10
+of 100 HotpotQA ones to the agent, against 9–13 and 23 at 0.5). `glossa eval report eu-law-2
+eu-law-2-s1b` (and the same for `hotpot-2`) prints these tables, with `auto` split by router.
 
 `eu-law-2` (the 50 reviewed questions, both profiles; 600 runs, 1 failed on an embedding
 endpoint error, in `auto (wald)` plain):
@@ -316,8 +331,9 @@ embedding endpoint timeout, in `auto (chat)` contextual):
 | auto (wald) | contextual | 0.96 | 0.66 | 0.80 | 1.00 | 7956 | 784 | 4 | 3.6 | 258 |
 
 `tok in` of `auto` includes the router's tokens. The router table splits them out; `GPU tok
-in` is what lands on the GPU that serves the chat model: everything for the `chat` router,
-which is that same model, and everything but the router for `wald`, which runs on CPU.
+in`, computed from the report's columns, is what lands on the GPU that serves the chat
+model: all of `tok in` for the `chat` router, which is that same model, and `model tok in`
+(everything but the router) for `wald`, which runs on CPU.
 `missed` and `wasted` pair each `auto` run with the `hybrid` and `agentic` runs of the same
 question and profile.
 
@@ -345,15 +361,24 @@ question and profile.
   HotpotQA it matches `agentic` (F1 0.83 on `plain`) at about half its GPU tokens. On eu-law
   it barely tells questions with a cross-reference from single-article ones (agent share
   0.21 against 0.16 on `plain`), where the `chat` router does (0.76 against 0.28).
-- `agentic` citations are now valid in 99–100% of the runs (0.91–0.99 in round 1): a
-  section id the agent cites now resolves to the chunks of that section it read.
+- Starting the agent from the search results does not make it cheaper. On the questions sent
+  to it, the agent branch of `auto` reads about as many tokens as `agentic` on the same
+  questions with the `chat` router (−5% to +25%), and up to twice as many with `wald` on
+  eu-law (18789 and 22766 against 12722 and 11756), which sends it fewer and likely harder
+  questions. The results ride along in every turn, and on eu-law the 500-character excerpts cut
+  the longer articles, which the agent then reads again. The saving of `auto` comes only from
+  the questions it answers directly.
+- 99–100% of the `agentic` citations are now valid (0.91–0.99 in round 1): a section id the
+  agent cites now resolves to the chunks of that section it read. `auto (chat)` on `plain`
+  eu-law keeps 0.97: 4 dropped citations, ids the run never saw, dropped as they should be.
 - Qwen answers HotpotQA a little better than `gpt-5-mini` did (`hybrid` F1 0.72–0.74 against
   0.69–0.72, `agentic` 0.83–0.84 against 0.81–0.82) and is faster (p50 3.6–4.8 s against
   7–13 s, reranker aside); on eu-law `agentic` stays at 0.98 `correct`. The judge changed
   with the model, so the `correct` and `faithful` of the two rounds are not directly
   comparable.
-- `auto`'s DBOS overhead (about 250 ms) is that of `agentic`: two more checkpointed steps
-  (`route_signals_step`, `route_step`) on every run, and the agent's turns on the agent route.
+- `auto`'s DBOS overhead (242–335 ms) is above that of `agentic` (179–282 ms): two more
+  checkpointed steps (`route_signals_step`, `route_step`) on every run, and the agent's turns
+  on the agent route: about 2% of the latency on eu-law, 6–7% on HotpotQA.
 
 ### Round 1: `gpt-5-mini`
 
