@@ -55,3 +55,29 @@ def test_hotpotqa_benchmark_end_to_end(dbos_runtime, conn, data_dir):
     assert all(r.ok and r.exact_match is not None and r.f1 is not None for r in rows)
     assert all(r.support_recall is not None for r in rows)
     assert all(r.correct is None and r.faithful is None for r in rows)  # no judge on benchmarks
+
+
+def test_route_signals_on_a_corpus_without_references(dbos_runtime, conn, data_dir):
+    """Review Focus 1: passages with no cross-references give no uncovered ones, no error."""
+    from glossa.workflows.ask import route_signals_step
+
+    target = cache_path(data_dir, 3)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(FIXTURE, target)
+    upsert_corpus(conn, Corpus(id="hotpot-sig", name="HotpotQA", language="en"))
+    ingest_corpus_wf("hotpot-sig", ["hotpotqa:3"])
+    from glossa.store.repository import chunks_by_ids
+    from glossa.strategies.base import ScoredChunk
+
+    ids = [
+        str(r[0])
+        for r in conn.execute(
+            "select c.id from chunks c join sections s on s.id = c.section_id"
+            " join documents d on d.id = s.document_id where d.corpus_id = 'hotpot-sig'"
+        ).fetchall()
+    ]
+    chunks = [ScoredChunk(chunk=c, score=1.0) for c in chunks_by_ids(conn, ids)]
+    assert len(chunks) == 4
+    signals = route_signals_step(chunks)
+    assert signals.uncovered == []
+    assert len(signals.headings) == len(signals.excerpts) == 4
