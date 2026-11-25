@@ -7,9 +7,9 @@ completed step instead of redoing (and re-paying for) the work. Hybrid retrieval
 vectors + BM25, fused with RRF) and citations verified against the retrieved context come
 from the same database. The first corpora are EU legal acts (GDPR, AI Act).
 
-Status: work in progress. Plans 1 (foundations), 2 (agentic retrieval, run inspection) and 3
-(contextual retrieval, reranking, evaluation, tracing) are implemented; the evaluation
-results are still pending (see Results and the Roadmap).
+Status: work in progress. Plans 1 (foundations), 2 (agentic retrieval, run inspection), 3
+(contextual retrieval, reranking, evaluation, tracing) and 4 (the `auto` strategy) are
+implemented and evaluated (see Results and the Roadmap).
 
 ## Quickstart
 
@@ -98,11 +98,14 @@ search found and decides:
 - `agent`: they are not, and the agent starts from those results (they are shown to it and
   citable) to search and read what is missing.
 
-The router sees the question, the headings of the results and the **uncovered references**:
+The router sees the question, the heading and the opening text (300 characters) of each
+result, and the **uncovered references**:
 the provisions the results cite that the search did not bring (a reference to `art-66/par-2`
 is covered by a result from that paragraph, from `art-66` as a whole, or from a section below
 it; a result from `art-66/par-1` does not cover it). On a corpus without cross-references
-(HotpotQA) it decides on the headings alone. An empty search goes straight to the agent
+(HotpotQA) it decides on the results alone. When the agent takes over, the results are shown
+to it as short excerpts (500 characters) and it reads in full what it needs with
+`read_section`. An empty search goes straight to the agent
 (`no results`), and so does a router that fails or answers something unusable, with the
 reason saying so: the router never makes an ask fail.
 
@@ -117,6 +120,12 @@ Two routers, chosen with `ROUTER_PROVIDER`:
   three typed questions (route, coverage of the question, whether it links several
   provisions) and routes to the agent when P(agent) ≥ `ROUTER_AGENT_THRESHOLD` (default 0.5).
   Its reason lists the three answers, e.g. `route: agent 0.82 · coverage 1.2/3 · linking 0.91`.
+
+`chat` is the default because it works with any OpenAI-compatible endpoint. Where a System
+One endpoint is available, `systemone` with the default threshold is the recommended
+setting: in the evaluation below it sends fewer questions to the agent, wastes fewer agent
+runs and, since the classifier runs on CPU, leaves the GPU to the chat model, which then
+spends about half the tokens of `agentic` on HotpotQA (see Results).
 
 The decision is part of the run: `glossa ask` prints `route: agent — <reason>` before the
 answer, `--json`, MCP and HTTP results carry a `route` object (`route`, `reason`, `p_agent`,
@@ -257,6 +266,96 @@ The last table is the ingestion cost per corpus and profile: embedding tokens, a
 Judge and drafting tokens are not part of any run's cost.
 
 ## Results
+
+### Round 2: on-premises Qwen and the `auto` strategy
+
+Chat model and judge `qwen-3.8-27b` (on-premises, thinking off for the router), embeddings
+`qwen3-embedding-0.6b`, local reranker `jina-reranker-v2-base-multilingual` on an Apple M3
+Pro CPU, `--top-k 8`, `EVAL_CONCURRENCY=2`. The `contextual` indexes are the ones of round 1,
+whose chunk contexts were written by `gpt-5-mini`. `auto` ran twice: with the `chat` router
+(the same Qwen model) in the evals `eu-law-2` and `hotpot-2`, together with every other
+strategy, and with the `systemone` router (`wald-4b`, threshold 0.5) in `eu-law-2-s1b` and
+`hotpot-2-s1b`, `auto` alone. The router prompt, the excerpt lengths and the agent's seed
+were tuned on HotpotQA questions 101–200 only (a separate corpus, `hotpot-dev`); none of the
+questions below was used for tuning.
+
+`eu-law-2` (the 50 reviewed questions, both profiles; 600 runs, 1 failed on an embedding
+endpoint error, in `auto (wald)` plain):
+
+| strategy | profile | recall | correct | faithful | cit. valid | tok in | tok out | LLM calls | p50 latency (s) | p50 DBOS overhead (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dense | plain | 0.90 | 0.68 | 0.92 | 1.00 | 1888 | 2231 | 2 | 10.5 | 67 |
+| dense | contextual | 0.92 | 0.74 | 0.90 | 1.00 | 1859 | 1823 | 2 | 12.4 | 69 |
+| hybrid | plain | 0.95 | 0.80 | 0.94 | 0.99 | 2024 | 1944 | 2 | 13.0 | 70 |
+| hybrid | contextual | 0.93 | 0.74 | 0.96 | 1.00 | 1929 | 1714 | 2 | 11.7 | 70 |
+| hybrid+rerank | plain | 0.96 | 0.78 | 0.94 | 1.00 | 1884 | 1500 | 2 | 23.0 | 98 |
+| hybrid+rerank | contextual | 0.96 | 0.80 | 0.94 | 1.00 | 1843 | 1626 | 2 | 25.2 | 76 |
+| agentic | plain | 1.00 | 0.98 | 0.82 | 1.00 | 10181 | 1290 | 5 | 13.8 | 258 |
+| agentic | contextual | 1.00 | 0.98 | 0.84 | 1.00 | 10453 | 1370 | 5 | 12.7 | 282 |
+| auto (chat) | plain | 1.00 | 0.90 | 0.78 | 0.97 | 8386 | 1575 | 4 | 13.6 | 335 |
+| auto (chat) | contextual | 0.99 | 0.94 | 0.86 | 1.00 | 8185 | 1666 | 4 | 13.5 | 297 |
+| auto (wald) | plain | 0.99 | 0.88 | 0.86 | 1.00 | 13150 | 2041 | 4 | 12.4 | 245 |
+| auto (wald) | contextual | 0.98 | 0.86 | 0.88 | 1.00 | 15399 | 1823 | 4 | 15.8 | 242 |
+
+`hotpot-2` (the first 100 HotpotQA questions, both profiles; 1200 runs, 1 failed on an
+embedding endpoint timeout, in `auto (chat)` contextual):
+
+| strategy | profile | recall | EM | F1 | cit. valid | tok in | tok out | LLM calls | p50 latency (s) | p50 DBOS overhead (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dense | plain | 0.91 | 0.69 | 0.76 | 0.99 | 1566 | 707 | 2 | 3.9 | 59 |
+| dense | contextual | 0.90 | 0.61 | 0.72 | 1.00 | 1542 | 874 | 2 | 3.8 | 61 |
+| hybrid | plain | 0.91 | 0.67 | 0.74 | 1.00 | 1568 | 694 | 2 | 3.7 | 59 |
+| hybrid | contextual | 0.90 | 0.61 | 0.72 | 1.00 | 1554 | 903 | 2 | 4.1 | 61 |
+| hybrid+rerank | plain | 0.95 | 0.65 | 0.78 | 1.00 | 1526 | 683 | 2 | 12.9 | 76 |
+| hybrid+rerank | contextual | 0.95 | 0.62 | 0.76 | 1.00 | 1553 | 544 | 2 | 13.1 | 66 |
+| agentic | plain | 0.96 | 0.66 | 0.83 | 1.00 | 7499 | 656 | 5 | 4.6 | 185 |
+| agentic | contextual | 0.94 | 0.67 | 0.84 | 0.99 | 6395 | 602 | 5 | 4.7 | 179 |
+| auto (chat) | plain | 0.97 | 0.66 | 0.80 | 1.00 | 5311 | 758 | 4 | 4.4 | 245 |
+| auto (chat) | contextual | 0.98 | 0.67 | 0.81 | 1.00 | 5772 | 896 | 4 | 4.8 | 250 |
+| auto (wald) | plain | 0.97 | 0.70 | 0.83 | 1.00 | 8028 | 445 | 4 | 3.6 | 244 |
+| auto (wald) | contextual | 0.96 | 0.66 | 0.80 | 1.00 | 7956 | 784 | 4 | 3.6 | 258 |
+
+`tok in` of `auto` includes the router's tokens. The router table splits them out; `GPU tok
+in` is what lands on the GPU that serves the chat model: everything for the `chat` router,
+which is that same model, and everything but the router for `wald`, which runs on CPU.
+`missed` and `wasted` pair each `auto` run with the `hybrid` and `agentic` runs of the same
+question and profile.
+
+| dataset | router | profile | agent share | right (answer) | right (agent) | missed | wasted | router tok in | GPU tok in | GPU tok vs agentic | agent share by tag |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| eu-law-it | chat | plain | 0.52 | 0.88 | 0.92 | 3 | 17 | 1452 | 8386 | 82% | reference 0.76, single 0.28 |
+| eu-law-it | chat | contextual | 0.46 | 0.93 | 0.96 | 2 | 13 | 1449 | 8185 | 78% | reference 0.60, single 0.32 |
+| eu-law-it | wald | plain | 0.18 | 0.85 | 1.00 | 5 | 6 | 8098 | 5052 | 50% | reference 0.21, single 0.16 |
+| eu-law-it | wald | contextual | 0.26 | 0.84 | 0.92 | 6 | 6 | 8077 | 7322 | 70% | reference 0.36, single 0.16 |
+| hotpotqa:100 | chat | plain | 0.31 | 0.90 | 0.74 | 3 | 16 | 828 | 5311 | 71% | bridge 0.37, comparison 0.10 |
+| hotpotqa:100 | chat | contextual | 0.34 | 0.89 | 0.79 | 3 | 18 | 827 | 5772 | 90% | bridge 0.41, comparison 0.10 |
+| hotpotqa:100 | wald | plain | 0.23 | 0.91 | 0.78 | 2 | 9 | 4339 | 3689 | 49% | bridge 0.29, comparison 0.00 |
+| hotpotqa:100 | wald | contextual | 0.23 | 0.87 | 0.83 | 5 | 9 | 4327 | 3629 | 57% | bridge 0.29, comparison 0.00 |
+
+- The success criterion set before the evaluation was: on eu-law, `correct` of `auto` within
+  0.04 of `agentic` with at most half its input tokens; on HotpotQA, F1 within 0.04 of
+  `agentic`. **HotpotQA meets it with both routers** (F1 0.80–0.83 against 0.83–0.84).
+  **eu-law does not**: the `chat` router comes close on quality (0.94 on `contextual`, the
+  limit) but spends 78–82% of `agentic`'s tokens, because it sends half the questions to the
+  agent and 30 of those 100 runs were already right with `hybrid`; `wald` spends 50–70% of
+  the GPU tokens but answers directly on questions that needed the agent (11 missed),
+  `correct` 0.86–0.88.
+- `wald` is the more selective router (a quarter of the questions to the agent instead of a
+  third to a half) and wastes half as many agent runs (30 against 64 over both datasets). On
+  HotpotQA it matches `agentic` (F1 0.83 on `plain`) at about half its GPU tokens. On eu-law
+  it barely tells questions with a cross-reference from single-article ones (agent share
+  0.21 against 0.16 on `plain`), where the `chat` router does (0.76 against 0.28).
+- `agentic` citations are now valid in 99–100% of the runs (0.91–0.99 in round 1): a
+  section id the agent cites now resolves to the chunks of that section it read.
+- Qwen answers HotpotQA a little better than `gpt-5-mini` did (`hybrid` F1 0.72–0.74 against
+  0.69–0.72, `agentic` 0.83–0.84 against 0.81–0.82) and is faster (p50 3.6–4.8 s against
+  7–13 s, reranker aside); on eu-law `agentic` stays at 0.98 `correct`. The judge changed
+  with the model, so the `correct` and `faithful` of the two rounds are not directly
+  comparable.
+- `auto`'s DBOS overhead (about 250 ms) is that of `agentic`: two more checkpointed steps
+  (`route_signals_step`, `route_step`) on every run, and the agent's turns on the agent route.
+
+### Round 1: `gpt-5-mini`
 
 `eu-law-1`: the 50 reviewed questions of `eval/datasets/eu-law-it.jsonl` (25 GDPR, 25 AI
 Act, half of them needing two articles linked by a cross-reference), every strategy on both
@@ -445,8 +544,10 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 ## Roadmap
 
 - Plan 2 (done): agentic retrieval strategy, run inspection, MCP server, HTTP + SSE API.
-- Plan 3 (implemented): contextual retrieval, reranker, evaluation harness, OpenTelemetry.
-  Pending: the reviewed question set and the published evaluation results.
+- Plan 3 (done): contextual retrieval, reranker, evaluation harness, OpenTelemetry, the
+  reviewed question set and its results.
+- Plan 4 (done): the `auto` strategy (router with `chat` and `systemone` backends, agent
+  seeded with the search results), section-id citations of the agent, on-premises Qwen.
 
 ## License
 
