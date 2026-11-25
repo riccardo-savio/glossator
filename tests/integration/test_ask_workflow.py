@@ -114,6 +114,7 @@ def test_auto_answer_branch_matches_hybrid(
     assert auto.answer == hybrid.answer and auto.retrieved == hybrid.retrieved
     assert auto.route is not None and auto.route.route == "answer"
     assert auto.route.reason == "basta l'art. 6"
+    assert auto.route.router == "tests.fakes:fake_router_factory"
     question, signals, language = scripted_router.received[0]
     assert question == QUESTION and language == "it"
     assert len(signals.headings) == len(auto.retrieved)
@@ -175,6 +176,7 @@ def test_auto_router_failure_goes_to_agent(
     scripted_chat.responses = [calls(("answer", {"text": "Risposta.", "citations": []}))]
     r = ask_wf(_auto())
     assert r.route.route == "agent" and r.route.reason.startswith(prefix)
+    assert r.route.router == "tests.fakes:fake_router_factory"
 
 
 def test_auto_router_sees_excerpts(

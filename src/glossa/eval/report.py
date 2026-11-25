@@ -53,14 +53,24 @@ def _median(values: Iterable[float | None]) -> float | None:
 
 
 def _rank(order: list[str], value: str) -> tuple[int, str]:
-    return (order.index(value) if value in order else len(order), value)
+    base = value.split(" (", 1)[0]  # "auto (chat m)" ranks as "auto"
+    return (order.index(base) if base in order else len(order), value)
+
+
+def strategy_label(row: EvalResultRow) -> str:
+    """The strategy, with the router for auto runs that recorded one: ``auto (chat m)``."""
+    if row.strategy == "auto" and row.router:
+        return f"auto ({row.router})"
+    return row.strategy
 
 
 def aggregate(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[ReportRow]:
-    """One row per (dataset, strategy, profile); metrics average the ok rows, ignoring None."""
+    """One row per (dataset, strategy, profile); metrics average the ok rows, ignoring None.
+
+    Auto runs are grouped by router too (``strategy_label``)."""
     groups: dict[tuple[str, str, str], list[EvalResultRow]] = defaultdict(list)
     for r in rows:
-        groups[(datasets.get(r.eval_id, r.eval_id), r.strategy, r.profile)].append(r)
+        groups[(datasets.get(r.eval_id, r.eval_id), strategy_label(r), r.profile)].append(r)
     out = []
     for (dataset, strategy, profile), group in groups.items():
         ok = [r for r in group if r.ok]
@@ -100,10 +110,11 @@ def aggregate(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Repor
 
 
 class RouterRow(BaseModel):
-    """How the auto router chose, per dataset and profile."""
+    """How the auto router chose, per dataset, router and profile."""
 
     dataset: str
     profile: str
+    strategy: str = "auto"  # with the router, as ``strategy_label`` writes it
     n: int
     agent_share: float | None = None
     right_answer_branch: float | None = None
@@ -138,12 +149,12 @@ def router_rows(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Rou
     right: dict[tuple[str, str, str, str], bool | None] = {
         (ds(r), r.question_id, r.profile, r.strategy): is_right(r) for r in rows
     }
-    groups: dict[tuple[str, str], list[EvalResultRow]] = defaultdict(list)
+    groups: dict[tuple[str, str, str], list[EvalResultRow]] = defaultdict(list)
     for r in rows:
         if r.strategy == "auto" and r.ok and r.route is not None:
-            groups[(ds(r), r.profile)].append(r)
+            groups[(ds(r), strategy_label(r), r.profile)].append(r)
     out = []
-    for (dataset, profile), group in groups.items():
+    for (dataset, strategy, profile), group in groups.items():
         answered = [r for r in group if r.route == "answer"]
         agented = [r for r in group if r.route == "agent"]
         missed = sum(
@@ -159,6 +170,7 @@ def router_rows(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Rou
         out.append(
             RouterRow(
                 dataset=dataset,
+                strategy=strategy,
                 profile=profile,
                 n=len(group),
                 agent_share=len(agented) / len(group),
@@ -175,7 +187,7 @@ def router_rows(rows: list[EvalResultRow], datasets: dict[str, str]) -> list[Rou
                 agent_share_by_tag={t: statistics.fmean(v) for t, v in sorted(tags.items())},
             )
         )
-    out.sort(key=lambda r: (r.dataset, _rank(PROFILE_ORDER, r.profile)))
+    out.sort(key=lambda r: (r.dataset, r.strategy, _rank(PROFILE_ORDER, r.profile)))
     return out
 
 
@@ -280,7 +292,7 @@ def _router_table(rows: list[RouterRow]) -> list[str]:
     body = [
         [
             r.dataset,
-            "auto",
+            r.strategy,
             r.profile,
             str(r.n),
             _fmt(r.agent_share, 2),

@@ -191,6 +191,7 @@ def _scored(
             "route_reason": result.route.reason,
             "route_p_agent": result.route.p_agent,
             "router_prompt_tokens": result.route.usage.prompt_tokens,
+            "router": result.route.router,
         }
     if config.kind == "benchmark":
         scores["exact_match"] = exact_match(result.answer, item.reference_answer)

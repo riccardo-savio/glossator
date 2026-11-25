@@ -265,6 +265,7 @@ def test_eval_saves_route_of_auto_runs(
         == ("answer", "basta", 0.2, 11)
         for r in rows
     )
+    assert all(r.router == "tests.fakes:fake_router_factory" for r in rows)
 
 
 def test_cli_eval_run_skip_drops_first_questions(env_with_indexed_gdpr):

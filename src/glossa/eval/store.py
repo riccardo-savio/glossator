@@ -42,6 +42,7 @@ class EvalResultRow(BaseModel):
     route_reason: str | None = None
     route_p_agent: float | None = None
     router_prompt_tokens: int | None = None
+    router: str | None = None
 
 
 _COLUMNS = list(EvalResultRow.model_fields)

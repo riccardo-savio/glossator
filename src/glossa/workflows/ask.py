@@ -26,7 +26,13 @@ from glossa.answer import (
 from glossa.domain import Corpus, Language, ScoredChunk
 from glossa.errors import InferenceError, LLMOutputError
 from glossa.inference.base import Usage
-from glossa.inference.factory import get_chat_model, get_embedder, get_reranker, get_router
+from glossa.inference.factory import (
+    get_chat_model,
+    get_embedder,
+    get_reranker,
+    get_router,
+    router_label,
+)
 from glossa.inference.rerank import rerank_chunks
 from glossa.routing import EXCERPT_CHARS, MAX_UNCOVERED, ROUTE_FALLBACK, RouteInfo, RouteSignals
 from glossa.store.repository import get_corpus
@@ -98,8 +104,9 @@ def route_signals_step(chunks: list[ScoredChunk]) -> RouteSignals:
 def route_step(question: str, signals: RouteSignals, language: Language) -> RouteInfo:
     """Ask the router; a failing or unusable router routes to the agent, saying why."""
     start = time.perf_counter()
+    settings = current_settings()
     try:
-        info = get_router(current_settings()).decide(question, signals, language)
+        info = get_router(settings).decide(question, signals, language)
     except InferenceError as exc:
         info = RouteInfo(
             route=ROUTE_FALLBACK, reason=f"router unavailable: {type(exc).__name__}: {exc}"
@@ -107,7 +114,12 @@ def route_step(question: str, signals: RouteSignals, language: Language) -> Rout
     except LLMOutputError as exc:
         usage = exc.usage if isinstance(exc.usage, Usage) else Usage()
         info = RouteInfo(route=ROUTE_FALLBACK, reason=f"router output unusable: {exc}", usage=usage)
-    return info.model_copy(update={"latency_ms": (time.perf_counter() - start) * 1000})
+    return info.model_copy(
+        update={
+            "latency_ms": (time.perf_counter() - start) * 1000,
+            "router": router_label(settings),
+        }
+    )
 
 
 def _answer(

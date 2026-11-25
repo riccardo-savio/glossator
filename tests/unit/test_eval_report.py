@@ -161,3 +161,21 @@ def test_router_rows_split_model_and_router_tokens():
     assert r.router_tokens_in == 2500 and r.model_tokens_in == 3500
     md = render_markdown(aggregate(rows, {}), {}, None, [r])
     assert "model tok in" in md and "| 3500 |" in md
+
+
+def test_auto_runs_of_different_routers_are_reported_apart():
+    from glossa.eval.report import router_rows
+
+    rows = [
+        _q("q1", "agentic", f1=1.0),
+        _q("q1", "auto", eval_id="c", route="answer", f1=0.0, router="chat m"),
+        _q("q1", "auto", eval_id="s", route="agent", f1=1.0, router="systemone w 0.5"),
+    ]
+    datasets = {"e": "d", "c": "d", "s": "d"}
+    strategies = [r.strategy for r in aggregate(rows, datasets)]
+    assert strategies == ["agentic", "auto (chat m)", "auto (systemone w 0.5)"]
+    chat, s1 = router_rows(rows, datasets)
+    assert (chat.strategy, chat.missed, chat.agent_share) == ("auto (chat m)", 1, 0.0)
+    assert (s1.strategy, s1.agent_share) == ("auto (systemone w 0.5)", 1.0)
+    md = render_markdown(aggregate(rows, datasets), {}, None, [chat, s1])
+    assert "| auto (systemone w 0.5) |" in md

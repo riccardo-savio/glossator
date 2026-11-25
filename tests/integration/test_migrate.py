@@ -84,4 +84,4 @@ def test_eval_results_have_route_columns(conn):
             "SELECT column_name FROM information_schema.columns WHERE table_name = 'eval_results'"
         ).fetchall()
     }
-    assert {"route", "route_reason", "route_p_agent", "router_prompt_tokens"} <= cols
+    assert {"route", "route_reason", "route_p_agent", "router_prompt_tokens", "router"} <= cols
