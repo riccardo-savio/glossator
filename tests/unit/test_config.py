@@ -71,7 +71,7 @@ def _base_env(monkeypatch):
 def test_router_settings_defaults(monkeypatch):
     _base_env(monkeypatch)
     s = Settings(_env_file=None)
-    assert s.router_provider == "chat" and s.router_agent_threshold == 0.5
+    assert s.router_provider == "chat" and s.router_agent_threshold == 0.4
     assert s.router_model is None and s.router_base_url is None and s.router_api_key is None
     assert s.router_extra_body is None and s.router_factory is None
 

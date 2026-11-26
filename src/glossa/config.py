@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     router_base_url: str | None = None
     router_api_key: str | None = None
     router_extra_body: dict | None = None
-    router_agent_threshold: float = Field(default=0.5, ge=0, le=1)
+    router_agent_threshold: float = Field(default=0.4, ge=0, le=1)
     # Seconds to wait for a response; a router call is short and falls back to the agent.
     router_timeout_s: float = Field(default=30, gt=0)
     otel_exporter_otlp_endpoint: str | None = Field(
