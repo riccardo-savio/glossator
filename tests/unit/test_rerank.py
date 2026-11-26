@@ -122,7 +122,7 @@ class Exploding(TextCrossEncoder):
 def test_default_local_model_is_supported_and_load_failure_is_inference_error(monkeypatch):
     names = {m["model"] for m in TextCrossEncoder.list_supported_models()}
     assert DEFAULT_MODEL in names
-    monkeypatch.setattr(rerank, "TextCrossEncoder", Exploding)
+    monkeypatch.setattr(rerank, "_encoder_class", lambda: Exploding)
     with pytest.raises(InferenceError, match="RERANK_PROVIDER"):
         LocalReranker(DEFAULT_MODEL).score("q", ["a"])
     pickle.loads(pickle.dumps(InferenceError("x")))  # DBOS must be able to serialize it
@@ -138,7 +138,7 @@ def test_local_reranker_loads_lazily_and_scores(monkeypatch):
         def rerank(self, query, documents):
             return iter([0.5 for _ in documents])
 
-    monkeypatch.setattr(rerank, "TextCrossEncoder", Fake)
+    monkeypatch.setattr(rerank, "_encoder_class", lambda: Fake)
     reranker = LocalReranker(DEFAULT_MODEL)
     assert built == []
     assert reranker.score("q", ["a", "b"]) == [0.5, 0.5]
@@ -154,7 +154,7 @@ def test_local_reranker_scoring_failure_is_inference_error(monkeypatch):
         def rerank(self, query, documents):
             raise RuntimeError("onnx exploded")
 
-    monkeypatch.setattr(rerank, "TextCrossEncoder", Broken)
+    monkeypatch.setattr(rerank, "_encoder_class", lambda: Broken)
     with pytest.raises(InferenceError, match="onnx exploded") as info:
         LocalReranker(DEFAULT_MODEL).score("q", ["a"])
     assert info.value.__cause__ is None
@@ -182,3 +182,13 @@ def test_get_reranker_local_is_memoized_and_factory_override_wins(monkeypatch):
     assert get_reranker(s) is get_reranker(s)
     s = settings(monkeypatch, GLOSSA_RERANKER_FACTORY="tests.fakes:fake_reranker_factory")
     assert isinstance(get_reranker(s), OverlapReranker)
+
+
+def test_cli_start_does_not_load_onnxruntime():
+    """fastembed (and onnxruntime, which logs device warnings) loads only for the local reranker."""
+    import subprocess
+    import sys
+
+    code = "import sys, glossa.cli; print('fastembed' in sys.modules, 'onnxruntime' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False False"

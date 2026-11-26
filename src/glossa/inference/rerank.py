@@ -1,12 +1,14 @@
 import threading
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import httpx
-from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 from glossa.domain import ScoredChunk
 from glossa.errors import ConfigError, InferenceError
 from glossa.telemetry import rerank_span
+
+if TYPE_CHECKING:
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
 
 _TIMEOUT_S = 30.0
 
@@ -19,9 +21,17 @@ class Reranker(Protocol):
         ...
 
 
+def _encoder_class() -> "type[TextCrossEncoder]":
+    # Imported on first use: fastembed loads onnxruntime, which is slow to import and logs
+    # hardware warnings on some hosts, and only the local reranker needs it.
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+    return TextCrossEncoder
+
+
 def _supported_models() -> list[str]:
     # Metadata only: nothing is downloaded.
-    return [m["model"] for m in TextCrossEncoder.list_supported_models()]
+    return [m["model"] for m in _encoder_class().list_supported_models()]
 
 
 class LocalReranker:
@@ -49,7 +59,7 @@ class LocalReranker:
         with self._load_lock:
             if self._encoder is None:
                 try:
-                    self._encoder = TextCrossEncoder(model_name=self.model)
+                    self._encoder = _encoder_class()(model_name=self.model)
                 except Exception as exc:
                     raise InferenceError(
                         f"could not load rerank model {self.model!r}: {exc}; "
