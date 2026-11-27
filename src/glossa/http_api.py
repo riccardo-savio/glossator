@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
+from uuid import UUID
 
 import anyio
 from dbos import DBOS
@@ -13,7 +14,12 @@ from pydantic import BaseModel
 from glossa.config import Settings
 from glossa.errors import GlossaError, NotFoundError
 from glossa.runs import RunDetail, RunSummary, follow_run, get_run, list_runs
-from glossa.store.repository import corpus_profiles, get_corpus, list_corpora
+from glossa.store.repository import (
+    chunks_by_ids,
+    corpus_profiles,
+    get_corpus,
+    list_corpora,
+)
 from glossa.strategies.base import AskRequest
 from glossa.workflows.ask import ask_wf
 from glossa.workflows.runtime import ensure_dbos, open_connection, shutdown_dbos
@@ -33,6 +39,15 @@ class CorpusInfo(BaseModel):
     name: str
     language: str
     profiles: list[ProfileInfo]
+
+
+class ChunkOut(BaseModel):
+    id: str
+    corpus_id: str
+    profile: str
+    heading: str
+    text: str
+    context: str | None
 
 
 class HttpAskRequest(AskRequest):
@@ -96,6 +111,22 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
                 )
                 for c in list_corpora(conn)
             ]
+
+    @app.get("/chunks/{chunk_id}")
+    def chunk(chunk_id: UUID) -> ChunkOut:
+        with open_connection() as conn:
+            found = chunks_by_ids(conn, [str(chunk_id)])
+        if not found:
+            raise NotFoundError(f"chunk not found: {chunk_id}")
+        c = found[0]
+        return ChunkOut(
+            id=str(c.id),
+            corpus_id=c.corpus_id,
+            profile=c.profile,
+            heading=c.heading,
+            text=c.text,
+            context=c.context,
+        )
 
     @app.get("/runs")
     def runs(limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[RunSummary]:

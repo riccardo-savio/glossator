@@ -118,3 +118,19 @@ def test_corpora_lists_profiles(client, indexed_gdpr, empty_corpus_it):
     assert [p["name"] for p in body["gdpr"]["profiles"]] == ["plain"]
     assert body["gdpr"]["profiles"][0]["chunks"] > 0
     assert body["vuoto"]["profiles"] == []
+
+
+def test_chunk_by_id(client, indexed_gdpr, conn):
+    cid = str(conn.execute("SELECT id FROM chunks LIMIT 1").fetchone()[0])
+    body = client.get(f"/chunks/{cid}").json()
+    assert body["id"] == cid and body["corpus_id"] == "gdpr" and body["profile"] == "plain"
+    assert body["text"] and "heading" in body and body["context"] is None
+
+
+def test_unknown_chunk_is_404(client, conn):
+    r = client.get("/chunks/00000000-0000-0000-0000-000000000000")
+    assert r.status_code == 404 and "chunk not found" in r.json()["detail"]
+
+
+def test_malformed_chunk_id_is_422(client):
+    assert client.get("/chunks/not-a-uuid").status_code == 422
