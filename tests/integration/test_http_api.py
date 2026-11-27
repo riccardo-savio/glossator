@@ -110,3 +110,11 @@ def test_http_ask_defaults_to_auto(client, indexed_gdpr):
     assert r.status_code == 202
     run = wait_terminal(client, r.json()["run_id"])
     assert run["status"] == "SUCCESS" and run["result"]["route"]["route"] == "answer"
+
+
+def test_corpora_lists_profiles(client, indexed_gdpr, empty_corpus_it):
+    body = {c["id"]: c for c in client.get("/corpora").json()}
+    assert body["gdpr"]["language"] == "it" and body["gdpr"]["name"] == "gdpr"
+    assert [p["name"] for p in body["gdpr"]["profiles"]] == ["plain"]
+    assert body["gdpr"]["profiles"][0]["chunks"] > 0
+    assert body["vuoto"]["profiles"] == []

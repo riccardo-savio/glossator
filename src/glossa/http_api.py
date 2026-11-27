@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from glossa.config import Settings
 from glossa.errors import GlossaError, NotFoundError
 from glossa.runs import RunDetail, RunSummary, follow_run, get_run, list_runs
-from glossa.store.repository import get_corpus
+from glossa.store.repository import corpus_profiles, get_corpus, list_corpora
 from glossa.strategies.base import AskRequest
 from glossa.workflows.ask import ask_wf
 from glossa.workflows.runtime import ensure_dbos, open_connection, shutdown_dbos
@@ -21,6 +21,18 @@ from glossa.workflows.runtime import ensure_dbos, open_connection, shutdown_dbos
 
 class AskAccepted(BaseModel):
     run_id: str
+
+
+class ProfileInfo(BaseModel):
+    name: str
+    chunks: int
+
+
+class CorpusInfo(BaseModel):
+    id: str
+    name: str
+    language: str
+    profiles: list[ProfileInfo]
 
 
 class HttpAskRequest(AskRequest):
@@ -68,6 +80,22 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
             get_corpus(conn, request.corpus_id)
         handle = DBOS.start_workflow(ask_wf, request)
         return AskAccepted(run_id=handle.workflow_id)
+
+    @app.get("/corpora")
+    def corpora() -> list[CorpusInfo]:
+        with open_connection() as conn:
+            return [
+                CorpusInfo(
+                    id=c.id,
+                    name=c.name,
+                    language=c.language,
+                    profiles=[
+                        ProfileInfo(name=n, chunks=k)
+                        for n, k in corpus_profiles(conn, c.id).items()
+                    ],
+                )
+                for c in list_corpora(conn)
+            ]
 
     @app.get("/runs")
     def runs(limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[RunSummary]:

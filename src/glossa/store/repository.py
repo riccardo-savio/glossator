@@ -88,6 +88,16 @@ def list_corpora(conn: psycopg.Connection) -> list[Corpus]:
     return [Corpus(id=r[0], name=r[1], language=r[2]) for r in rows]
 
 
+def corpus_profiles(conn: psycopg.Connection, corpus_id: str) -> dict[str, int]:
+    """Chunk count per indexed profile of a corpus, ordered by profile name."""
+    rows = conn.execute(
+        "SELECT profile, count(*) FROM chunks WHERE corpus_id = %s"
+        " GROUP BY profile ORDER BY profile",
+        (corpus_id,),
+    ).fetchall()
+    return {r[0]: r[1] for r in rows}
+
+
 def save_document(
     conn: psycopg.Connection,
     doc_id: UUID,

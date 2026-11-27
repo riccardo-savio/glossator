@@ -10,6 +10,7 @@ from glossa.store.repository import (
     add_index_cost,
     chunks_missing_embedding,
     corpus_index_costs,
+    corpus_profiles,
     get_corpus,
     index_counts,
     load_raw,
@@ -165,3 +166,12 @@ def test_chunk_index_text_with_and_without_context(gdpr_sections):
     assert plain.index_text() == chunk.heading + "\n" + chunk.text
     ctx = chunk.model_copy(update={"context": "ctx"})
     assert ctx.index_text() == chunk.heading + "\nctx\n" + chunk.text
+
+
+def test_corpus_profiles_counts_chunks_per_profile(indexed_gdpr, conn):
+    profiles = corpus_profiles(conn, "gdpr")
+    assert list(profiles) == ["plain"] and profiles["plain"] > 0
+
+
+def test_corpus_profiles_empty_corpus(empty_corpus_it, conn):
+    assert corpus_profiles(conn, "vuoto") == {}
