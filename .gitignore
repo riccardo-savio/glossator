@@ -7,6 +7,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 dist/
+node_modules/
+*.tsbuildinfo
 *.egg-info/
 
 # Private design notes and plans (kept local, not published)
