@@ -147,6 +147,85 @@ describe("useRun", () => {
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 
+  it("retries a failed first load, then streams", async () => {
+    vi.useFakeTimers();
+    getRun.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(running());
+    const { result } = renderHook(() => useRun(done.run_id));
+    await flush();
+    expect(result.current.error).toBe("boom");
+    expect(FakeEventSource.instances).toHaveLength(0);
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS));
+    expect(getRun).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("stops polling on a 404", async () => {
+    vi.useFakeTimers();
+    getRun.mockResolvedValueOnce(running());
+    const { result } = renderHook(() => useRun(done.run_id));
+    await flush();
+    act(() => FakeEventSource.instances[0]!.fail());
+    act(() => FakeEventSource.instances[0]!.fail());
+    act(() => FakeEventSource.instances[0]!.fail());
+    getRun.mockRejectedValue(new client.ApiError(404, "gone"));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS));
+    expect(result.current.notFound).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS * 3));
+    expect(getRun).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the stream open on a malformed event", async () => {
+    getRun.mockResolvedValue(running());
+    const { result } = renderHook(() => useRun(done.run_id));
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    const es = FakeEventSource.instances[0]!;
+    act(() => es.emit("step", undefined));
+    expect(result.current.error).toBe("Malformed step event");
+    expect(es.closed).toBe(false);
+    act(() => es.emit("step", done.steps[1]));
+    expect(result.current.steps).toHaveLength(2);
+  });
+
+  it("aborts the in-flight request and stops polling on unmount", async () => {
+    vi.useFakeTimers();
+    getRun.mockResolvedValue(running());
+    const { unmount } = renderHook(() => useRun(done.run_id));
+    await flush();
+    for (let i = 0; i < 3; i++) act(() => FakeEventSource.instances[0]!.fail());
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS));
+    expect(getRun).toHaveBeenCalledTimes(2);
+    const signal = getRun.mock.calls[1]![1]!;
+    expect(signal.aborted).toBe(false);
+    unmount();
+    expect(signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS * 3);
+    expect(getRun).toHaveBeenCalledTimes(2);
+  });
+
+  it("clears the ticker on unmount", async () => {
+    vi.useFakeTimers();
+    getRun.mockResolvedValue(running());
+    const { unmount } = renderHook(() => useRun(done.run_id));
+    await flush();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops the poll of run A when switching to run B", async () => {
+    vi.useFakeTimers();
+    getRun.mockImplementation((id) => Promise.resolve(running(id)));
+    const { rerender } = renderHook(({ id }) => useRun(id), { initialProps: { id: "run-a" } });
+    await flush();
+    for (let i = 0; i < 3; i++) act(() => FakeEventSource.instances[0]!.fail());
+    rerender({ id: "run-b" });
+    await flush();
+    getRun.mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS * 3));
+    expect(getRun).not.toHaveBeenCalled();
+  });
+
   it("reports notFound on a 404", async () => {
     getRun.mockRejectedValue(new client.ApiError(404, "not found"));
     const { result } = renderHook(() => useRun("missing"));

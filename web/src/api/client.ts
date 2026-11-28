@@ -49,8 +49,8 @@ export function listRuns(o: { limit: number; excludeEval: boolean }): Promise<Ru
   return request(`/runs?limit=${o.limit}&exclude_eval=${o.excludeEval}`);
 }
 
-export function getRun(id: string): Promise<RunDetail> {
-  return request(`/runs/${encodeURIComponent(id)}`);
+export function getRun(id: string, signal?: AbortSignal): Promise<RunDetail> {
+  return request(`/runs/${encodeURIComponent(id)}`, { signal });
 }
 
 export function startAsk(req: AskRequest): Promise<{ run_id: string }> {

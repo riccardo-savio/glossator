@@ -27,6 +27,13 @@ describe("client", () => {
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/runs?limit=50&exclude_eval=true");
   });
 
+  it("passes the abort signal to fetch", async () => {
+    const fetchMock = mockFetch(200, {});
+    const ctrl = new AbortController();
+    await getRun("r1", ctrl.signal);
+    expect(fetchMock.mock.calls[0]?.[1]?.signal).toBe(ctrl.signal);
+  });
+
   it("lists corpora", async () => {
     const fetchMock = mockFetch(200, [{ id: "gdpr" }]);
     expect(await listCorpora()).toEqual([{ id: "gdpr" }]);

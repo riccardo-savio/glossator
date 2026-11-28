@@ -27,6 +27,14 @@ function taggedReducer(t: Tagged, { runId, action }: TaggedAction): Tagged {
   return { runId, state: runReducer(base, action) };
 }
 
+function parseEvent<T>(e: Event): T | null {
+  try {
+    return JSON.parse((e as MessageEvent<string>).data) as T;
+  } catch {
+    return null;
+  }
+}
+
 export function useRun(runId: string): RunState & { stale: boolean; elapsedMs: number } {
   const [tagged, dispatch] = useReducer(taggedReducer, {
     runId,
@@ -39,31 +47,38 @@ export function useRun(runId: string): RunState & { stale: boolean; elapsedMs: n
   useEffect(() => {
     let closed = false;
     let source: EventSource | null = null;
-    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const ctrl = new AbortController();
     const send = (action: RunAction) => {
       if (!closed) dispatch({ runId, action });
     };
 
-    const fail = (e: unknown) => {
-      if (e instanceof ApiError && e.status === 404) send({ type: "notFound" });
-      else send({ type: "failed", message: e instanceof Error ? e.message : String(e) });
-    };
-
-    const poll = () => {
-      pollTimer = setTimeout(() => {
-        getRun(runId).then(
+    // Fetches the run, retrying every POLL_FALLBACK_MS on failure (not on 404).
+    // With `thenStream`, a non-terminal run opens the stream once loaded;
+    // otherwise it keeps polling until the run is terminal.
+    const load = (delay: number, thenStream: boolean) => {
+      const run = () => {
+        getRun(runId, ctrl.signal).then(
           (detail) => {
             if (closed) return;
             send({ type: "loaded", detail, now: Date.now() });
-            if (!isTerminal(detail.status)) poll();
+            if (isTerminal(detail.status)) return;
+            if (thenStream) stream();
+            else load(POLL_FALLBACK_MS, false);
           },
           (e: unknown) => {
-            if (closed) return;
-            fail(e);
-            poll();
+            if (closed || (e instanceof DOMException && e.name === "AbortError")) return;
+            if (e instanceof ApiError && e.status === 404) {
+              send({ type: "notFound" });
+              return;
+            }
+            send({ type: "failed", message: e instanceof Error ? e.message : String(e) });
+            load(POLL_FALLBACK_MS, thenStream);
           },
         );
-      }, POLL_FALLBACK_MS);
+      };
+      if (delay === 0) run();
+      else timer = setTimeout(run, delay);
     };
 
     const stream = () => {
@@ -72,45 +87,36 @@ export function useRun(runId: string): RunState & { stale: boolean; elapsedMs: n
       source = es;
       es.addEventListener("step", (e) => {
         errors = 0;
-        send({
-          type: "step",
-          step: JSON.parse((e as MessageEvent<string>).data) as RunStep,
-          now: Date.now(),
-        });
+        const step = parseEvent<RunStep>(e);
+        if (step) send({ type: "step", step, now: Date.now() });
+        else send({ type: "failed", message: "Malformed step event" });
       });
       es.addEventListener("done", (e) => {
         errors = 0;
-        send({
-          type: "done",
-          detail: JSON.parse((e as MessageEvent<string>).data) as RunDetail,
-          now: Date.now(),
-        });
+        const detail = parseEvent<RunDetail>(e);
+        if (!detail) {
+          send({ type: "failed", message: "Malformed done event" });
+          return;
+        }
+        send({ type: "done", detail, now: Date.now() });
         es.close();
       });
       es.addEventListener("error", () => {
         errors += 1;
         if (errors >= MAX_SSE_ERRORS) {
           es.close();
-          if (!closed) poll();
+          load(POLL_FALLBACK_MS, false);
         }
       });
     };
 
-    getRun(runId).then(
-      (detail) => {
-        if (closed) return;
-        send({ type: "loaded", detail, now: Date.now() });
-        if (!isTerminal(detail.status)) stream();
-      },
-      (e: unknown) => {
-        if (!closed) fail(e);
-      },
-    );
+    load(0, true);
 
     return () => {
       closed = true;
+      ctrl.abort();
       source?.close();
-      if (pollTimer !== null) clearTimeout(pollTimer);
+      if (timer !== null) clearTimeout(timer);
     };
   }, [runId]);
 
