@@ -13,7 +13,8 @@ implemented and evaluated (see Results and the Roadmap).
 
 ## Quickstart
 
-Requirements: Python 3.13+, [uv](https://docs.astral.sh/uv/), Docker.
+Requirements: Python 3.13+, [uv](https://docs.astral.sh/uv/), Docker. Node 24+ is needed only
+to build the web UI.
 
 ```bash
 uv sync
@@ -546,6 +547,38 @@ or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
 While `glossa serve` is running, do not run `glossa ask`, `glossa ingest` or `glossa runs recover`
 from other terminals: they launch DBOS and take over in-flight runs, repeating model
 calls. `glossa runs list|show`, `db init` and `corpus create` are safe.
+
+## Web UI
+
+A single-page UI (React and TypeScript, in `web/`) served by `glossa serve` under `/ui/`. It
+talks to the [HTTP API](#http-api) and has the same constraints: no authentication, so keep it
+on localhost, and do not run `glossa ask`, `glossa ingest` or `glossa runs recover` from other
+terminals while `serve` is running.
+
+```bash
+cd web && npm ci && npm run build   # builds into web/dist
+cd .. && uv run glossa serve        # then open http://127.0.0.1:8000/ui/
+```
+
+Set `GLOSSA_WEB_DIR` to serve another build directory. Without a build `/ui/` answers 503.
+
+The UI shows:
+
+- an ask form (corpus, question, strategy);
+- the run as a live step timeline: the route decision of `auto` and the agent's tool calls,
+  as the steps complete;
+- the answer with its verified citations, the dropped ones, and the cost; clicking a citation
+  shows the chunk text;
+- the run history, with a toggle to show the eval queue's runs;
+- "Rerun with" another strategy, and a side-by-side comparison of the two runs.
+
+For development, run `glossa serve` in one terminal and the Vite dev server in another. Vite
+proxies `/ask`, `/runs`, `/corpora` and `/chunks` to `127.0.0.1:8000`:
+
+```bash
+cd web && npm run dev               # http://localhost:5173/ui/
+npm run lint && npm run typecheck && npm test   # checks
+```
 
 ## Configuration
 
