@@ -1,0 +1,13 @@
+[
+  {
+    "id": "gdpr",
+    "name": "gdpr",
+    "language": "it",
+    "profiles": [
+      {
+        "name": "plain",
+        "chunks": 28
+      }
+    ]
+  }
+]

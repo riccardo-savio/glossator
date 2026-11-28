@@ -1,0 +1,317 @@
+{
+  "run_id": "01a21f82-042e-7343-a48a-27cf3b122b9c",
+  "status": "SUCCESS",
+  "created_at": "2026-11-28T00:15:44.176000Z",
+  "request": {
+    "question": "Quando il trattamento è lecito?",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid+rerank",
+    "profile": "plain",
+    "top_k": 8,
+    "max_steps": 8,
+    "max_tokens": 100000,
+    "answer_format": "prose"
+  },
+  "result": {
+    "run_id": "01a21f82-042e-7343-a48a-27cf3b122b9c",
+    "answer": "fake answer",
+    "citations": [
+      {
+        "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2"
+      }
+    ],
+    "dropped_citations": [],
+    "retrieved": [
+      [
+        "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        4.0
+      ],
+      [
+        "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+        4.0
+      ],
+      [
+        "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+        4.0
+      ],
+      [
+        "eecbd700-6421-516a-8b76-bb999886e456",
+        4.0
+      ],
+      [
+        "a37bda78-3469-59da-8055-4770607f2691",
+        3.0
+      ],
+      [
+        "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+        3.0
+      ],
+      [
+        "703ce465-05f0-5438-9386-661ad5054581",
+        3.0
+      ],
+      [
+        "33be84ec-0d15-528a-b01a-d506dcb7e2bc",
+        3.0
+      ]
+    ],
+    "usage": {
+      "prompt_tokens": 1391,
+      "completion_tokens": 2,
+      "calls": 2
+    },
+    "timings_ms": {
+      "retrieve": 16.648042015731335,
+      "rerank": 1.3915830058977008,
+      "generate": 0.24616598966531456
+    },
+    "steps": 0,
+    "budget_exhausted": false,
+    "route": null
+  },
+  "error": null,
+  "steps": [
+    {
+      "index": 1,
+      "name": "corpus_step",
+      "ok": true,
+      "summary": "corpus gdpr (it)",
+      "usage": null,
+      "latency_ms": 12.0,
+      "detail": {
+        "corpus": {
+          "id": "gdpr",
+          "name": "gdpr",
+          "language": "it"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "retrieve_step",
+      "ok": true,
+      "summary": "retrieved 28 chunks",
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 0,
+        "calls": 1
+      },
+      "latency_ms": 16.648042015731335,
+      "detail": {
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 0.03225806451612903
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 0.03177805800756621
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 0.03149801587301587
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 0.030090497737556562
+          },
+          {
+            "chunk_id": "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+            "score": 0.029571646010002173
+          },
+          {
+            "chunk_id": "eecbd700-6421-516a-8b76-bb999886e456",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.02900988017658188
+          },
+          {
+            "chunk_id": "703ce465-05f0-5438-9386-661ad5054581",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.028665028665028666
+          },
+          {
+            "chunk_id": "3e456e3c-04e2-5248-a365-90d5e168cc84",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 2",
+            "score": 0.02819138376017471
+          },
+          {
+            "chunk_id": "a702cc60-7d6b-59af-9c13-57a601daa63d",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 1",
+            "score": 0.02782608695652174
+          },
+          {
+            "chunk_id": "33be84ec-0d15-528a-b01a-d506dcb7e2bc",
+            "heading": "GDPR — Articolo 5 (Principi applicabili al trattamento di dati personali), paragrafo 2",
+            "score": 0.027346637102734665
+          },
+          {
+            "chunk_id": "0306304d-eb56-57f9-bf55-53e0d48e0762",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.027272727272727275
+          },
+          {
+            "chunk_id": "95b164c3-4155-5de2-8f0d-0e82aa66155f",
+            "heading": "GDPR — Articolo 1 (Oggetto e finalità), paragrafo 1",
+            "score": 0.02712049508554787
+          },
+          {
+            "chunk_id": "7f4dc921-c8e5-55a7-ab3e-fd0d6c9cfbfe",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 3",
+            "score": 0.026754075124025514
+          },
+          {
+            "chunk_id": "be08a877-bb22-5fc0-8f2b-1e5a31ffaade",
+            "heading": "GDPR — Articolo 5 (Principi applicabili al trattamento di dati personali), paragrafo 1",
+            "score": 0.026709401709401708
+          },
+          {
+            "chunk_id": "197ca227-3f3f-57b9-a27b-00bd75bb176c",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 4",
+            "score": 0.026334026334026334
+          },
+          {
+            "chunk_id": "5ac69edc-7b00-5608-9f90-5f112eeabec6",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.026333907056798625
+          },
+          {
+            "chunk_id": "e4caac69-ec0f-5bb4-ae7a-181e3c1be0ed",
+            "heading": "GDPR — Articolo 2 (Ambito di applicazione materiale), paragrafo 3",
+            "score": 0.026144907723855092
+          },
+          {
+            "chunk_id": "50c58446-f418-5821-81ea-4ea4b5ca20c4",
+            "heading": "GDPR — Considerando 2",
+            "score": 0.02571241401899771
+          },
+          {
+            "chunk_id": "63117d68-3bd3-5826-9eaf-e32afc0b654c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 4",
+            "score": 0.025679012345679014
+          },
+          {
+            "chunk_id": "5d829480-ddca-55c8-bbc3-9df72327ae09",
+            "heading": "GDPR — Articolo 1 (Oggetto e finalità), paragrafo 3",
+            "score": 0.025516795865633074
+          },
+          {
+            "chunk_id": "77e45724-4fa2-555f-8bbd-579e25b41141",
+            "heading": "GDPR — Considerando 1",
+            "score": 0.025503573749187783
+          },
+          {
+            "chunk_id": "5bfb0c2c-cd2e-545a-8a0e-e8f09cf20d80",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.025158227848101268
+          },
+          {
+            "chunk_id": "e5277e50-f890-5932-bc24-4259e19be3ee",
+            "heading": "GDPR — Articolo 2 (Ambito di applicazione materiale), paragrafo 1",
+            "score": 0.024422933730454205
+          },
+          {
+            "chunk_id": "9b6dd4a0-b69a-5018-9fad-5cf19bec7a66",
+            "heading": "GDPR — Articolo 2 (Ambito di applicazione materiale), paragrafo 4",
+            "score": 0.02399425287356322
+          },
+          {
+            "chunk_id": "db092154-037b-5d8a-8087-454fc31c098c",
+            "heading": "GDPR — Articolo 2 (Ambito di applicazione materiale), paragrafo 2",
+            "score": 0.023669467787114845
+          },
+          {
+            "chunk_id": "e7ee0279-e41c-525d-a594-bd205445ac75",
+            "heading": "GDPR — Articolo 1 (Oggetto e finalità), paragrafo 2",
+            "score": 0.023268398268398268
+          },
+          {
+            "chunk_id": "1204fee8-d408-54ee-b132-4bd689058ff4",
+            "heading": "GDPR — Considerando 3",
+            "score": 0.022857889237199582
+          }
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "name": "rerank_step",
+      "ok": true,
+      "summary": "reranked to 8 chunks",
+      "usage": null,
+      "latency_ms": 1.3915830058977008,
+      "detail": {
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 4.0
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 4.0
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 4.0
+          },
+          {
+            "chunk_id": "eecbd700-6421-516a-8b76-bb999886e456",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 4.0
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 3.0
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 3.0
+          },
+          {
+            "chunk_id": "703ce465-05f0-5438-9386-661ad5054581",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 3.0
+          },
+          {
+            "chunk_id": "33be84ec-0d15-528a-b01a-d506dcb7e2bc",
+            "heading": "GDPR — Articolo 5 (Principi applicabili al trattamento di dati personali), paragrafo 2",
+            "score": 3.0
+          }
+        ]
+      }
+    },
+    {
+      "index": 4,
+      "name": "generate_step",
+      "ok": true,
+      "summary": "answer with 1 citations",
+      "usage": {
+        "prompt_tokens": 1386,
+        "completion_tokens": 2,
+        "calls": 1
+      },
+      "latency_ms": 0.24616598966531456,
+      "detail": {
+        "answer": "fake answer",
+        "citations": [
+          "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed"
+        ]
+      }
+    }
+  ]
+}

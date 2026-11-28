@@ -1,0 +1,76 @@
+[
+  {
+    "run_id": "01a21f82-068e-70bd-ac2d-459bf8db6453",
+    "status": "ERROR",
+    "created_at": "2026-11-28T00:15:44.784000Z",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid",
+    "question": "Quando il trattamento è lecito? FAIL_ME",
+    "usage": null
+  },
+  {
+    "run_id": "01a21f82-05b2-74a3-b120-81822ab89788",
+    "status": "SUCCESS",
+    "created_at": "2026-11-28T00:15:44.566000Z",
+    "corpus_id": "gdpr",
+    "strategy": "auto",
+    "question": "Quando il trattamento è lecito?",
+    "usage": {
+      "prompt_tokens": 12,
+      "completion_tokens": 2,
+      "calls": 4
+    }
+  },
+  {
+    "run_id": "01a21f82-051a-7105-a1ea-d41878189439",
+    "status": "SUCCESS",
+    "created_at": "2026-11-28T00:15:44.413000Z",
+    "corpus_id": "gdpr",
+    "strategy": "auto",
+    "question": "Quando il trattamento è lecito?",
+    "usage": {
+      "prompt_tokens": 1400,
+      "completion_tokens": 2,
+      "calls": 2
+    }
+  },
+  {
+    "run_id": "01a21f82-0482-727b-9952-56ea47c532f1",
+    "status": "SUCCESS",
+    "created_at": "2026-11-28T00:15:44.260000Z",
+    "corpus_id": "gdpr",
+    "strategy": "agentic",
+    "question": "Quando il trattamento è lecito?",
+    "usage": {
+      "prompt_tokens": 7,
+      "completion_tokens": 2,
+      "calls": 3
+    }
+  },
+  {
+    "run_id": "01a21f82-042e-7343-a48a-27cf3b122b9c",
+    "status": "SUCCESS",
+    "created_at": "2026-11-28T00:15:44.176000Z",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid+rerank",
+    "question": "Quando il trattamento è lecito?",
+    "usage": {
+      "prompt_tokens": 1391,
+      "completion_tokens": 2,
+      "calls": 2
+    }
+  },
+  {
+    "run_id": "01a21f82-037e-7069-9078-403701ddce06",
+    "status": "SUCCESS",
+    "created_at": "2026-11-28T00:15:44.002000Z",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid",
+    "question": "Quando il trattamento è lecito?",
+    "usage": {
+      "prompt_tokens": 1400,
+      "completion_tokens": 2,
+      "calls": 2
+    }
+  }
+]

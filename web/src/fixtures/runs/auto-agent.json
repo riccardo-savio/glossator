@@ -1,0 +1,324 @@
+{
+  "run_id": "01a21f82-05b2-74a3-b120-81822ab89788",
+  "status": "SUCCESS",
+  "created_at": "2026-11-28T00:15:44.566000Z",
+  "request": {
+    "question": "Quando il trattamento è lecito?",
+    "corpus_id": "gdpr",
+    "strategy": "auto",
+    "profile": "plain",
+    "top_k": 8,
+    "max_steps": 8,
+    "max_tokens": 100000,
+    "answer_format": "prose"
+  },
+  "result": {
+    "run_id": "01a21f82-05b2-74a3-b120-81822ab89788",
+    "answer": "fake answer",
+    "citations": [
+      {
+        "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2"
+      }
+    ],
+    "dropped_citations": [],
+    "retrieved": [
+      [
+        "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        0.03225806451612903
+      ],
+      [
+        "a37bda78-3469-59da-8055-4770607f2691",
+        0.032018442622950824
+      ],
+      [
+        "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+        0.03177805800756621
+      ],
+      [
+        "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+        0.03149801587301587
+      ],
+      [
+        "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+        0.030090497737556562
+      ],
+      [
+        "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+        0.029571646010002173
+      ],
+      [
+        "eecbd700-6421-516a-8b76-bb999886e456",
+        0.02900988017658188
+      ],
+      [
+        "703ce465-05f0-5438-9386-661ad5054581",
+        0.028665028665028666
+      ]
+    ],
+    "usage": {
+      "prompt_tokens": 12,
+      "completion_tokens": 2,
+      "calls": 4
+    },
+    "timings_ms": {
+      "retrieve": 26.348709012381732,
+      "route": 0.07941699004732072,
+      "llm": 0.10233401553705335,
+      "tools": 10.827124991919845
+    },
+    "steps": 2,
+    "budget_exhausted": false,
+    "route": {
+      "route": "agent",
+      "reason": "manca un articolo",
+      "p_agent": null,
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "calls": 0
+      },
+      "latency_ms": 0.07941699004732072,
+      "router": "tests.fakes:fake_router_factory"
+    }
+  },
+  "error": null,
+  "steps": [
+    {
+      "index": 1,
+      "name": "corpus_step",
+      "ok": true,
+      "summary": "corpus gdpr (it)",
+      "usage": null,
+      "latency_ms": 19.0,
+      "detail": {
+        "corpus": {
+          "id": "gdpr",
+          "name": "gdpr",
+          "language": "it"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "retrieve_step",
+      "ok": true,
+      "summary": "retrieved 8 chunks",
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 0,
+        "calls": 1
+      },
+      "latency_ms": 26.348709012381732,
+      "detail": {
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 0.03225806451612903
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 0.03177805800756621
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 0.03149801587301587
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 0.030090497737556562
+          },
+          {
+            "chunk_id": "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+            "score": 0.029571646010002173
+          },
+          {
+            "chunk_id": "eecbd700-6421-516a-8b76-bb999886e456",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.02900988017658188
+          },
+          {
+            "chunk_id": "703ce465-05f0-5438-9386-661ad5054581",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.028665028665028666
+          }
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "name": "route_signals_step",
+      "ok": true,
+      "summary": "signals: 8 headings, 0 uncovered references",
+      "usage": null,
+      "latency_ms": 22.0,
+      "detail": {
+        "headings": [
+          "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+          "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+          "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+          "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+          "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+          "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+          "GDPR — Articolo 4 (Definizioni)",
+          "GDPR — Articolo 4 (Definizioni)"
+        ],
+        "uncovered": [],
+        "excerpts": [
+          "Il presente regolamento si applica al trattamento dei dati personali di interessati che si trovano nell'Unione, effettuato da un titolare del trattamento o da un responsabile del trattamento che non è stabilito nell'Unione, quando le attività di trattamento riguardano: a) l'offerta di beni o la pres",
+          "L'interessato ha il diritto di revocare il proprio consenso in qualsiasi momento. La revoca del consenso non pregiudica la liceità del trattamento basata sul consenso prima della revoca. Prima di esprimere il proprio consenso, l'interessato è informato di ciò. Il consenso è revocato con la stessa fa",
+          "Il trattamento è lecito solo se e nella misura in cui ricorre almeno una delle seguenti condizioni: La lettera f) del primo comma non si applica al trattamento di dati effettuato dalle autorità pubbliche nell'esecuzione dei loro compiti. a) l'interessato ha espresso il consenso al trattamento dei pr",
+          "La base su cui si fonda il trattamento dei dati di cui al paragrafo 1, lettere c) ed e), deve essere stabilita: La finalità del trattamento è determinata in tale base giuridica o, per quanto riguarda il trattamento di cui al paragrafo 1, lettera e), è necessaria per l'esecuzione di un compito svolto",
+          "Gli Stati membri possono mantenere o introdurre disposizioni più specifiche per adeguare l'applicazione delle norme del presente regolamento con riguardo al trattamento, in conformità del paragrafo 1, lettere c) ed e), determinando con maggiore precisione requisiti specifici per il trattamento e alt",
+          "Qualora il trattamento sia basato sul consenso, il titolare del trattamento deve essere in grado di dimostrare che l'interessato ha prestato il proprio consenso al trattamento dei propri dati personali.",
+          "6) «archivio»: qualsiasi insieme strutturato di dati personali accessibili secondo criteri determinati, indipendentemente dal fatto che tale insieme sia centralizzato, decentralizzato o ripartito in modo funzionale o geografico; 7) «titolare del trattamento»: la persona fisica o giuridica, l'autorit",
+          "12) «violazione dei dati personali»: la violazione di sicurezza che comporta accidentalmente o in modo illecito la distruzione, la perdita, la modifica, la divulgazione non autorizzata o l'accesso ai dati personali trasmessi, conservati o comunque trattati; 13) «dati genetici»: i dati personali rela"
+        ]
+      }
+    },
+    {
+      "index": 4,
+      "name": "route_step",
+      "ok": true,
+      "summary": "route → agent: manca un articolo",
+      "usage": {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "calls": 0
+      },
+      "latency_ms": 0.07941699004732072,
+      "detail": {
+        "route": "agent",
+        "reason": "manca un articolo",
+        "p_agent": null,
+        "usage": {
+          "prompt_tokens": 0,
+          "completion_tokens": 0,
+          "calls": 0
+        },
+        "latency_ms": 0.07941699004732072,
+        "router": "tests.fakes:fake_router_factory"
+      }
+    },
+    {
+      "index": 5,
+      "name": "capabilities_step",
+      "ok": true,
+      "summary": "tools: search, read_section, follow_reference, answer",
+      "usage": null,
+      "latency_ms": 19.0,
+      "detail": {
+        "tools": [
+          "search",
+          "read_section",
+          "follow_reference",
+          "answer"
+        ]
+      }
+    },
+    {
+      "index": 6,
+      "name": "agent_turn_step",
+      "ok": true,
+      "summary": "model → search(query=\"Quando il trattamento è lecito?\", mode=\"hybrid\")",
+      "usage": {
+        "prompt_tokens": 1,
+        "completion_tokens": 1,
+        "calls": 1
+      },
+      "latency_ms": 0.05508400499820709,
+      "detail": {
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_citing",
+            "name": "search",
+            "arguments": "{\"query\": \"Quando il trattamento \\u00e8 lecito?\", \"mode\": \"hybrid\"}"
+          }
+        ]
+      }
+    },
+    {
+      "index": 7,
+      "name": "tool_step",
+      "ok": true,
+      "summary": "search: Found 6 chunks for \"Quando il trattamento è lecito?\" (hybrid):",
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 0,
+        "calls": 1
+      },
+      "latency_ms": 10.827124991919845,
+      "detail": {
+        "call_id": "call_citing",
+        "name": "search",
+        "arguments": "{\"query\": \"Quando il trattamento \\u00e8 lecito?\", \"mode\": \"hybrid\"}",
+        "content": "Found 6 chunks for \"Quando il trattamento è lecito?\" (hybrid):\n\n[6ea0b4ed-f97a-5760-b3a8-830bed4b81ed] GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2 (section c2a41e21-489d-52aa-b473-991fc2db4eb1)\nIl presente regolamento si applica al trattamento dei dati personali di interessati che si trovano nell'Unione, effettuato da un titolare del trattamento o da un responsabile del trattamento che non è stabilito nell'Unione, quando le attività di trattamento riguardano:\na) l'offerta di beni o la prestazione di servizi ai suddetti interessati nell'Unione, indipendentemente dall'obbligatorietà di un pagamento dell'interessato; oppure\nb) il monitoraggio del loro comportamento nella misura in cui tale comportamento ha luogo all'interno dell'Unione.\n\n[a37bda78-3469-59da-8055-4770607f2691] GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3 (section c007176d-8b38-5dac-8bbb-bb3a512a589b)\nL'interessato ha il diritto di revocare il proprio consenso in qualsiasi momento. La revoca del consenso non pregiudica la liceità del trattamento basata sul consenso prima della revoca. Prima di esprimere il proprio consenso, l'interessato è informato di ciò. Il consenso è revocato con la stessa facilità con cui è accordato.\n\n[e9b48b26-7682-51c2-8a58-0290bb4b87f9] GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1 (section adaf7ed9-5256-5ce9-8b2c-0fb2a27b295f)\nIl trattamento è lecito solo se e nella misura in cui ricorre almeno una delle seguenti condizioni:\nLa lettera f) del primo comma non si applica al trattamento di dati effettuato dalle autorità pubbliche nell'esecuzione dei loro compiti.\na) l'interessato ha espresso il consenso al trattamento dei propri dati personali per una o più specifiche finalità;\nb) il trattamento è necessario all'esecuzione di un contratto di cui l'interessato è parte o all'esecuzione di misure precontrattuali adottate su richiesta dello stesso;\nc) il trattamento è necessario per adempiere un obbligo legale al quale è soggetto il titolare del trattamento;\nd) il trattamento è necessario per la salvaguardia degli interessi vitali dell'interessato o di un'altra persona fisica;\ne) il trattamento è necessario per l'esecuzione di un compito di interesse pubblico o connesso all'esercizio di pubblici poteri di cui è investito il titolare del trattamento;\nf) il trattamento è necessario per il perseguimento del legittimo interesse del titolare del trattamento o di terzi, a condizione che non prevalgano gli interessi o i diritti e le libertà fondamentali dell'interessato che richiedono la protezione dei dati personali, in particolare se l'interessato è un minore.\n\n[3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a] GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3 (section 0a6166b1-9da0-5b1e-9ed3-112c9921fc15)\nLa base su cui si fonda il trattamento dei dati di cui al paragrafo 1, lettere c) ed e), deve essere stabilita:\nLa finalità del trattamento è determinata in tale base giuridica o, per quanto riguarda il trattamento di cui al paragrafo 1, lettera e), è necessaria per l'esecuzione di un compito svolto nel pubblico interesse o connesso all'esercizio di pubblici poteri di cui è investito il titolare del trattamento. Tale base giuridica potrebbe contenere disposizioni specifiche per adeguare l'applicazione delle norme del presente regolamento, tra cui: le condizioni generali relative alla liceità del trattamento da parte del titolare del trattamento; le tipologie di dati oggetto del trattamento; gli interessati; i soggetti cui possono essere comunicati i dati personali e le finalità per cui sono comunicati; le limitazioni della finalità, i periodi di conservazione e le operazioni e procedure di trattamento, comprese le misure atte a garantire un trattamento lecito e corretto, quali quelle per altre specifiche situazioni di trattamento di cui al capo IX. Il diritto dell'Unione o degli Stati membri persegue un obiettivo di interesse pubblico ed è proporzionato all'obiettivo legittimo perseguito.\na) dal diritto dell'Unione; o\nb) dal diritto dello Stato membro cui è soggetto il titolare del trattamento.\n\n[fc6a7829-0dd4-56f6-a703-0f0deca22e12] GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2 (section 077a6d0e-4814-5957-b3b6-0480c69b3e55)\nGli Stati membri possono mantenere o introdurre disposizioni più specifiche per adeguare l'applicazione delle norme del presente regolamento con riguardo al trattamento, in conformità del paragrafo 1, lettere c) ed e), determinando con maggiore precisione requisiti specifici per il trattamento e altre misure atte a garantire un trattamento lecito e corretto anche per le altre specifiche situazioni di trattamento di cui al capo IX.\n\n[27f5f10c-9947-574a-a9f1-a318f610ff5c] GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1 (section f2eb2cc1-03c5-5e77-a64c-1485eb642d3e)\nQualora il trattamento sia basato sul consenso, il titolare del trattamento deve essere in grado di dimostrare che l'interessato ha prestato il proprio consenso al trattamento dei propri dati personali.",
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 0.03225806451612903
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 0.03177805800756621
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 0.03149801587301587
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 0.030090497737556562
+          },
+          {
+            "chunk_id": "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+            "score": 0.029571646010002173
+          }
+        ]
+      }
+    },
+    {
+      "index": 8,
+      "name": "agent_turn_step",
+      "ok": true,
+      "summary": "model → answer(text=\"fake answer\", citations=[\"6ea0b4ed-f97a-5760-b3a8-830bed4b81ed\"])",
+      "usage": {
+        "prompt_tokens": 1,
+        "completion_tokens": 1,
+        "calls": 1
+      },
+      "latency_ms": 0.047250010538846254,
+      "detail": {
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_citing",
+            "name": "answer",
+            "arguments": "{\"text\": \"fake answer\", \"citations\": [\"6ea0b4ed-f97a-5760-b3a8-830bed4b81ed\"]}"
+          }
+        ]
+      }
+    }
+  ]
+}

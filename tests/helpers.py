@@ -1,6 +1,7 @@
 """Helpers shared by the tests that drive real ``glossa`` subprocesses."""
 
 import subprocess
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parents[1]
@@ -18,3 +19,14 @@ def glossa(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
         text=True,
         timeout=180,
     )
+
+
+def wait_terminal(client, run_id, timeout=10.0):
+    """Poll ``GET /runs/{id}`` until the run reaches a terminal status and return its detail."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        run = client.get(f"/runs/{run_id}").json()
+        if run["status"] in {"SUCCESS", "ERROR", "CANCELLED"}:
+            return run
+        time.sleep(0.05)
+    raise AssertionError(f"run {run_id} did not finish")

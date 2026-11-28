@@ -1,0 +1,101 @@
+{
+  "run_id": "01a21f82-068e-70bd-ac2d-459bf8db6453",
+  "status": "ERROR",
+  "created_at": "2026-11-28T00:15:44.784000Z",
+  "request": {
+    "question": "Quando il trattamento è lecito? FAIL_ME",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid",
+    "profile": "plain",
+    "top_k": 8,
+    "max_steps": 8,
+    "max_tokens": 100000,
+    "answer_format": "prose"
+  },
+  "result": null,
+  "error": "fake failure",
+  "steps": [
+    {
+      "index": 1,
+      "name": "corpus_step",
+      "ok": true,
+      "summary": "corpus gdpr (it)",
+      "usage": null,
+      "latency_ms": 16.0,
+      "detail": {
+        "corpus": {
+          "id": "gdpr",
+          "name": "gdpr",
+          "language": "it"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "retrieve_step",
+      "ok": true,
+      "summary": "retrieved 8 chunks",
+      "usage": {
+        "prompt_tokens": 6,
+        "completion_tokens": 0,
+        "calls": 1
+      },
+      "latency_ms": 29.4312079786323,
+      "detail": {
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 0.03225806451612903
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 0.03125763125763126
+          },
+          {
+            "chunk_id": "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+            "score": 0.029571646010002173
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 0.02946912242686891
+          },
+          {
+            "chunk_id": "eecbd700-6421-516a-8b76-bb999886e456",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.028814262023217248
+          },
+          {
+            "chunk_id": "3e456e3c-04e2-5248-a365-90d5e168cc84",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 2",
+            "score": 0.02819138376017471
+          }
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "name": "generate_step",
+      "ok": false,
+      "summary": "generate_step: error: LLMOutputError: fake failure",
+      "usage": null,
+      "latency_ms": 2.0,
+      "detail": {
+        "error": "LLMOutputError: fake failure"
+      }
+    }
+  ]
+}

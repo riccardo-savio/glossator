@@ -2,11 +2,11 @@
 
 import json
 import threading
-import time
 
 import pytest
 from fastapi.testclient import TestClient
 from tests.fakes import calls
+from tests.helpers import wait_terminal
 
 from glossa.http_api import create_app
 
@@ -17,16 +17,6 @@ pytestmark = pytest.mark.integration
 def client(dbos_runtime):
     with TestClient(create_app(dbos_runtime, poll_s=0.05)) as c:
         yield c
-
-
-def wait_terminal(client, run_id, timeout=10.0):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        run = client.get(f"/runs/{run_id}").json()
-        if run["status"] in {"SUCCESS", "ERROR", "CANCELLED"}:
-            return run
-        time.sleep(0.05)
-    raise AssertionError(f"run {run_id} did not finish")
 
 
 def parse_sse(lines):

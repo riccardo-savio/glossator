@@ -1,0 +1,164 @@
+{
+  "run_id": "01a21f82-037e-7069-9078-403701ddce06",
+  "status": "SUCCESS",
+  "created_at": "2026-11-28T00:15:44.002000Z",
+  "request": {
+    "question": "Quando il trattamento è lecito?",
+    "corpus_id": "gdpr",
+    "strategy": "hybrid",
+    "profile": "plain",
+    "top_k": 8,
+    "max_steps": 8,
+    "max_tokens": 100000,
+    "answer_format": "prose"
+  },
+  "result": {
+    "run_id": "01a21f82-037e-7069-9078-403701ddce06",
+    "answer": "fake answer",
+    "citations": [
+      {
+        "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2"
+      }
+    ],
+    "dropped_citations": [],
+    "retrieved": [
+      [
+        "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+        0.03225806451612903
+      ],
+      [
+        "a37bda78-3469-59da-8055-4770607f2691",
+        0.032018442622950824
+      ],
+      [
+        "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+        0.03177805800756621
+      ],
+      [
+        "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+        0.03149801587301587
+      ],
+      [
+        "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+        0.030090497737556562
+      ],
+      [
+        "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+        0.029571646010002173
+      ],
+      [
+        "eecbd700-6421-516a-8b76-bb999886e456",
+        0.02900988017658188
+      ],
+      [
+        "703ce465-05f0-5438-9386-661ad5054581",
+        0.028665028665028666
+      ]
+    ],
+    "usage": {
+      "prompt_tokens": 1400,
+      "completion_tokens": 2,
+      "calls": 2
+    },
+    "timings_ms": {
+      "retrieve": 91.69574998668395,
+      "generate": 0.12549999519251287
+    },
+    "steps": 0,
+    "budget_exhausted": false,
+    "route": null
+  },
+  "error": null,
+  "steps": [
+    {
+      "index": 1,
+      "name": "corpus_step",
+      "ok": true,
+      "summary": "corpus gdpr (it)",
+      "usage": null,
+      "latency_ms": 15.0,
+      "detail": {
+        "corpus": {
+          "id": "gdpr",
+          "name": "gdpr",
+          "language": "it"
+        }
+      }
+    },
+    {
+      "index": 2,
+      "name": "retrieve_step",
+      "ok": true,
+      "summary": "retrieved 8 chunks",
+      "usage": {
+        "prompt_tokens": 5,
+        "completion_tokens": 0,
+        "calls": 1
+      },
+      "latency_ms": 91.69574998668395,
+      "detail": {
+        "chunks": [
+          {
+            "chunk_id": "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed",
+            "heading": "GDPR — Articolo 3 (Ambito di applicazione territoriale), paragrafo 2",
+            "score": 0.03225806451612903
+          },
+          {
+            "chunk_id": "a37bda78-3469-59da-8055-4770607f2691",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 3",
+            "score": 0.032018442622950824
+          },
+          {
+            "chunk_id": "e9b48b26-7682-51c2-8a58-0290bb4b87f9",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 1",
+            "score": 0.03177805800756621
+          },
+          {
+            "chunk_id": "3c560a36-5e1e-5fa3-aa8e-2e45b88f3a6a",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 3",
+            "score": 0.03149801587301587
+          },
+          {
+            "chunk_id": "fc6a7829-0dd4-56f6-a703-0f0deca22e12",
+            "heading": "GDPR — Articolo 6 (Liceità del trattamento), paragrafo 2",
+            "score": 0.030090497737556562
+          },
+          {
+            "chunk_id": "27f5f10c-9947-574a-a9f1-a318f610ff5c",
+            "heading": "GDPR — Articolo 7 (Condizioni per il consenso), paragrafo 1",
+            "score": 0.029571646010002173
+          },
+          {
+            "chunk_id": "eecbd700-6421-516a-8b76-bb999886e456",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.02900988017658188
+          },
+          {
+            "chunk_id": "703ce465-05f0-5438-9386-661ad5054581",
+            "heading": "GDPR — Articolo 4 (Definizioni)",
+            "score": 0.028665028665028666
+          }
+        ]
+      }
+    },
+    {
+      "index": 3,
+      "name": "generate_step",
+      "ok": true,
+      "summary": "answer with 1 citations",
+      "usage": {
+        "prompt_tokens": 1395,
+        "completion_tokens": 2,
+        "calls": 1
+      },
+      "latency_ms": 0.12549999519251287,
+      "detail": {
+        "answer": "fake answer",
+        "citations": [
+          "6ea0b4ed-f97a-5760-b3a8-830bed4b81ed"
+        ]
+      }
+    }
+  ]
+}
