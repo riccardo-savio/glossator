@@ -42,6 +42,7 @@ class Settings(BaseSettings):
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
     )
     otel_service_name: str = Field(default="glossa", validation_alias="OTEL_SERVICE_NAME")
+    web_dir: Path | None = Field(default=None, validation_alias="GLOSSA_WEB_DIR")
     chat_factory: str | None = Field(default=None, validation_alias="GLOSSA_CHAT_FACTORY")
     embedder_factory: str | None = Field(default=None, validation_alias="GLOSSA_EMBEDDER_FACTORY")
     reranker_factory: str | None = Field(default=None, validation_alias="GLOSSA_RERANKER_FACTORY")

@@ -496,7 +496,7 @@ def serve(
     host: Annotated[str, typer.Option(help="Interface to listen on.")] = "127.0.0.1",
     port: Annotated[int, typer.Option(min=1, max=65535, help="Port to listen on.")] = 8000,
 ) -> None:
-    """Serve the HTTP API (ask, runs, SSE step stream). No authentication: keep it local."""
+    """Serve the HTTP API and the web UI (ask, runs, SSE, /ui/). No auth: keep it local."""
     import uvicorn
 
     from glossa.http_api import create_app

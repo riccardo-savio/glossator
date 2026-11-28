@@ -530,7 +530,14 @@ curl -s -X POST localhost:8000/ask -H 'content-type: application/json' \
 curl -s localhost:8000/runs/<run_id>          # status, steps and result
 curl -s 'localhost:8000/runs?limit=5'         # recent runs
 curl -N localhost:8000/runs/<run_id>/events   # live steps over SSE
+curl -s localhost:8000/corpora                # corpora with their indexed profiles and chunk counts
+curl -s localhost:8000/chunks/<chunk_id>      # one chunk by id (404 if unknown)
+curl -s 'localhost:8000/runs?exclude_eval=true'  # recent runs without the eval queue's
 ```
+
+The web UI is served under `/ui/` (`/` redirects there). It is built from `web/`
+(`npm ci && npm run build`) into `web/dist`; set `GLOSSA_WEB_DIR` to serve another build.
+Without a build `/ui/` answers 503.
 
 The event stream emits one `step` event per completed step, then a `done` event with the full
 run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus

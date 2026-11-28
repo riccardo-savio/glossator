@@ -2,13 +2,20 @@
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
 import anyio
 from dbos import DBOS
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from pydantic import BaseModel
 
 from glossa.config import Settings
@@ -64,6 +71,20 @@ def _events(run_id: str, poll_s: float) -> Iterator[str]:
     for step in follow_run(DBOS, run_id, poll_s):
         yield _frame("step", step.model_dump_json())
     yield _frame("done", get_run(DBOS, run_id).model_dump_json())
+
+
+DEFAULT_WEB_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
+_NOT_BUILT = 'web UI not built: run "npm ci && npm run build" in web/'
+
+
+def _ui_file(web_dir: Path, path: str) -> Path | None:
+    """The file to serve for a /ui/ path: itself if inside the build, else index.html."""
+    root = web_dir.resolve()
+    candidate = (root / path).resolve()
+    if candidate.is_relative_to(root) and candidate.is_file():
+        return candidate
+    index = root / "index.html"
+    return index if index.is_file() else None
 
 
 def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
@@ -146,5 +167,19 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache"},
         )
+
+    web_dir = settings.web_dir or DEFAULT_WEB_DIR
+
+    @app.get("/", include_in_schema=False)
+    @app.get("/ui", include_in_schema=False)
+    def ui_redirect() -> RedirectResponse:
+        return RedirectResponse("/ui/")
+
+    @app.get("/ui/{path:path}", include_in_schema=False)
+    def ui(path: str) -> Response:
+        file = _ui_file(web_dir, path)
+        if file is None:
+            return Response(_NOT_BUILT, status_code=503, media_type="text/plain")
+        return FileResponse(file)
 
     return app

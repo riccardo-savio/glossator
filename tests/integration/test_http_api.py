@@ -139,3 +139,58 @@ def test_malformed_chunk_id_is_422(client):
 def test_runs_exclude_eval_param(client):
     assert client.get("/runs?exclude_eval=true&limit=5").status_code == 200
     assert client.get("/runs?exclude_eval=maybe").status_code == 422
+
+
+@pytest.fixture
+def web_client(dbos_runtime, tmp_path):
+    build = tmp_path / "dist"
+    (build / "assets").mkdir(parents=True)
+    (build / "index.html").write_text("<!doctype html><title>glossa</title>")
+    (build / "assets" / "app.js").write_text("console.log(1)")
+    (tmp_path / "secret.txt").write_text("TOP-SECRET")
+    settings = dbos_runtime.model_copy(update={"web_dir": build})
+    with TestClient(create_app(settings)) as c:
+        yield c
+
+
+def test_root_and_ui_redirect_to_trailing_slash(web_client):
+    for path in ("/", "/ui"):
+        r = web_client.get(path, follow_redirects=False)
+        assert r.status_code == 307 and r.headers["location"] == "/ui/"
+
+
+def test_ui_serves_index_assets_and_spa_routes(web_client):
+    assert "<title>glossa" in web_client.get("/ui/").text
+    assert web_client.get("/ui/assets/app.js").text == "console.log(1)"
+    assert "<title>glossa" in web_client.get("/ui/runs/abc:q1:auto:plain").text
+
+
+def test_ui_never_serves_files_outside_the_build(web_client):
+    for path in (
+        "/ui/%2e%2e/secret.txt",
+        "/ui/..%2fsecret.txt",
+        "/ui/assets/%2e%2e/%2e%2e/secret.txt",
+    ):
+        assert "TOP-SECRET" not in web_client.get(path).text
+
+
+def test_ui_file_helper_rejects_traversal(tmp_path):
+    from glossa.http_api import _ui_file
+
+    build = tmp_path / "dist"
+    build.mkdir()
+    (build / "index.html").write_text("x")
+    (tmp_path / "secret.txt").write_text("TOP-SECRET")
+    assert _ui_file(build, "../secret.txt") == build.resolve() / "index.html"
+    assert _ui_file(build, "index.html") == build.resolve() / "index.html"
+    assert _ui_file(tmp_path / "empty", "") is None
+
+
+def test_api_routes_unchanged_next_to_ui(web_client):
+    assert web_client.get("/runs?limit=1").headers["content-type"].startswith("application/json")
+
+
+def test_ui_not_built_is_503(dbos_runtime, tmp_path):
+    with TestClient(create_app(dbos_runtime.model_copy(update={"web_dir": tmp_path}))) as c:
+        r = c.get("/ui/")
+    assert r.status_code == 503 and "npm run build" in r.text
