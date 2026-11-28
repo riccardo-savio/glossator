@@ -132,7 +132,7 @@ def test_get_run_describes_route_steps(dbos_runtime, indexed_gdpr, scripted_rout
     run.model_dump(mode="json")
 
 
-def test_list_runs_can_exclude_eval_runs(dbos_runtime, indexed_gdpr):
+def test_list_runs_can_exclude_eval_runs(dbos_runtime, pg_url, indexed_gdpr):
     mine = [ask_wf(AskRequest(question=f"q{i}", corpus_id="gdpr")).run_id for i in range(2)]
     evals = []
     for i in range(3):  # newer than `mine`: without the filter they fill the page
@@ -143,3 +143,6 @@ def test_list_runs_can_exclude_eval_runs(dbos_runtime, indexed_gdpr):
         evals.append(rid)
     assert [r.run_id for r in list_runs(DBOS, limit=2)] == evals[::-1][:2]
     assert [r.run_id for r in list_runs(DBOS, limit=2, exclude_eval=True)] == mine[::-1]
+    with open_client(dbos_runtime) as client:  # the read-only reader must carry queue_name too
+        assert [r.run_id for r in list_runs(client, limit=2)] == evals[::-1][:2]
+        assert [r.run_id for r in list_runs(client, limit=2, exclude_eval=True)] == mine[::-1]
