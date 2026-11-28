@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, getChunk } from "../api/client";
 import type { ChunkOut } from "../api/types";
 
@@ -18,6 +18,13 @@ export function ChunkPanel({
 }) {
   const [settled, setSettled] = useState<Settled | null>(null);
   const state = settled?.chunkId === chunkId ? settled : null;
+  const panel = useRef<HTMLElement>(null);
+
+  // The panel renders at the bottom of the run: bring it to the user.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: "nearest" });
+    panel.current?.focus({ preventScroll: true });
+  }, [chunkId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +47,7 @@ export function ChunkPanel({
   }, [chunkId]);
 
   return (
-    <aside className="chunk-panel" aria-label="Chunk">
+    <aside className="chunk-panel" aria-label="Chunk" tabIndex={-1} ref={panel}>
       <button type="button" onClick={onClose}>
         Close
       </button>

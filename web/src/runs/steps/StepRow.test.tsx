@@ -55,6 +55,32 @@ describe("StepRow", () => {
     expect(screen.getByRole("listitem")).toHaveAttribute("data-route", "agent");
   });
 
+  it("does not repeat the summary next to the inline route", () => {
+    const step = find("auto-agent", "route_step");
+    const detail = { ...step.detail, route: "agent", reason: "needs two articles", p_agent: 0.8 };
+    renderStep({ ...step, summary: "SUMMARY-MARKER", detail });
+    expect(screen.queryByText("SUMMARY-MARKER")).not.toBeInTheDocument();
+    expect(screen.getByText(/needs two articles/)).toBeInTheDocument();
+  });
+
+  it("renders a finalize step like a generate step", async () => {
+    const step: RunStep = {
+      index: 5,
+      name: "finalize_step",
+      ok: true,
+      summary: "finalized",
+      usage: null,
+      latency_ms: null,
+      detail: { answer: "The final answer.", citations: ["c1", "c2"] },
+    };
+    renderStep(step);
+    await expand();
+    expect(screen.getByText("The final answer.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Cited chunks" })).toBeInTheDocument();
+    expect(screen.getByText("c1")).toBeInTheDocument();
+    expect(document.querySelector("pre")).toBeNull();
+  });
+
   it("marks only route steps with their route", () => {
     renderStep(find("auto-answer", "retrieve_step"));
     expect(screen.getByRole("listitem")).not.toHaveAttribute("data-route");

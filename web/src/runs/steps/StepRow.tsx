@@ -25,13 +25,18 @@ export function StepRow({ step, onOpenChunk }: { step: RunStep; onOpenChunk: Ope
     step.name === "route_step" && typeof step.detail.route === "string"
       ? step.detail.route
       : undefined;
+  // The inline route already carries the reason, so the generic summary is hidden.
+  const inlineRoute = route !== undefined;
   return (
     <li className="step" data-ok={step.ok ? undefined : "false"} data-route={route}>
       <div className="step-head">
         <span className="step-index">{step.index}</span>
         <span className="step-label">{label}</span>
-        <span className="step-summary">{step.summary}</span>
-        {step.name === "route_step" && <RouteInline detail={step.detail} />}
+        {inlineRoute ? (
+          <RouteInline detail={step.detail} />
+        ) : (
+          <span className="step-summary">{step.summary}</span>
+        )}
         {step.latency_ms !== null && (
           <span className="step-latency">{formatMs(step.latency_ms)}</span>
         )}

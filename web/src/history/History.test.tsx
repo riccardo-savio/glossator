@@ -58,6 +58,23 @@ describe("History", () => {
     expect(links[2]?.querySelector("time")).toHaveTextContent(/^\d\d:\d\d$/);
   });
 
+  it("shows the date for runs older than today and the full date-time as title", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 28, 12, 0));
+    const base = runs()[0]!;
+    listRuns.mockResolvedValue([
+      { ...base, run_id: "today", created_at: new Date(2026, 10, 28, 9, 5).toISOString() },
+      { ...base, run_id: "old", created_at: new Date(2026, 10, 26, 23, 33).toISOString() },
+    ]);
+    renderHistory();
+    await act(async () => {});
+    const times = document.querySelectorAll("time");
+    expect(times[0]).toHaveTextContent(/^09:05$/);
+    expect(times[1]).toHaveTextContent(/^Nov 26 23:33$/);
+    expect(times[1]!.getAttribute("title")).toContain("2026");
+    expect(times[0]!.getAttribute("title")).toContain("2026");
+  });
+
   it("keeps the last list and shows the error when a refresh fails", async () => {
     vi.useFakeTimers();
     listRuns

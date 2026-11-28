@@ -86,19 +86,27 @@ describe("RunPage", () => {
   });
 
   it("compares finished runs and shows the status of a running one", async () => {
-    serve(hybrid, running(agentic));
+    const measured: RunDetail = {
+      ...hybrid,
+      result: {
+        ...hybrid.result!,
+        usage: { prompt_tokens: 1400, completion_tokens: 321, calls: 3 },
+        timings_ms: { retrieve: 40, generate: 1160 },
+      },
+    };
+    serve(measured, running(agentic));
     renderAt(runPath(hybrid.run_id, agentic.run_id));
 
     const table = await main().findByRole("table", { name: "Comparison" });
     const [, left, right] = within(table).getAllByRole("row");
     expect(await within(right!).findByText("PENDING")).toBeTruthy();
     await within(left!).findByText("1,400");
-    // tokens in, tokens out, model calls, latency = sum of timings_ms (91.7 + 0.1 ms)
+    // tokens in, tokens out, model calls, latency = sum of timings_ms
     expect(within(left!).getAllByRole("cell").map((c) => c.textContent)).toEqual([
       "1,400",
-      "2",
-      "2",
-      "92 ms",
+      "321",
+      "3",
+      "1.2 s",
     ]);
     expect(within(left!).getByRole("rowheader")).toHaveTextContent("hybrid · plain");
     expect(within(right!).getByRole("rowheader")).toHaveTextContent("agentic · plain");
@@ -149,7 +157,7 @@ describe("RunPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(STALE_MS + 1000));
     expect(
       main().getByText(
-        'No progress for 3 min. If the server was restarted, run "glossa runs recover".',
+        'No progress for 3 min. If the glossa process stopped, restarting "glossa serve" resumes the run.',
       ),
     ).toBeTruthy();
     expect(main().queryByText(/^Running…/)).toBeNull();

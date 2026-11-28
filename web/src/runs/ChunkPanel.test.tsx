@@ -7,6 +7,24 @@ import { ChunkPanel } from "./ChunkPanel";
 afterEach(() => vi.restoreAllMocks());
 
 describe("ChunkPanel", () => {
+  it("scrolls into view and takes focus when the chunk changes", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    vi.spyOn(client, "getChunk").mockResolvedValue(chunk());
+    const { rerender } = render(<ChunkPanel chunkId="a" heading="A" onClose={vi.fn()} />);
+    const panel = screen.getByRole("complementary", { name: "Chunk" });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(panel).toHaveFocus();
+    await screen.findByRole("heading", { name: chunk().heading });
+
+    screen.getByRole("button", { name: "Close" }).focus();
+    rerender(<ChunkPanel chunkId="b" heading="B" onClose={vi.fn()} />);
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(panel).toHaveFocus();
+    await screen.findByRole("heading", { name: chunk().heading });
+  });
+
   it("shows text and context", async () => {
     const c = chunk();
     const spy = vi.spyOn(client, "getChunk").mockResolvedValue(c);

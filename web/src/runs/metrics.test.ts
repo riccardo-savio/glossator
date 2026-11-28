@@ -46,4 +46,9 @@ describe("formatUsage", () => {
   it("joins tokens, calls and latency", () => {
     expect(formatUsage(result)).toBe("10,181 tok in · 1,290 tok out · 5 model calls · 12.9 s");
   });
+
+  it("uses the singular for one model call", () => {
+    const one = { ...result, usage: { ...result.usage, calls: 1 } };
+    expect(formatUsage(one)).toContain("1 model call · ");
+  });
 });

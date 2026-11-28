@@ -136,6 +136,7 @@ function branch(step: RunStep, onOpenChunk: OpenChunk): ReactNode | null {
       );
     }
     case "generate_step":
+    case "finalize_step":
       if (typeof d.answer !== "string" || !isStrings(d.citations)) return null;
       return (
         <>

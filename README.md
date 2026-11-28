@@ -576,8 +576,8 @@ For development, run `glossa serve` in one terminal and the Vite dev server in a
 proxies `/ask`, `/runs`, `/corpora` and `/chunks` to `127.0.0.1:8000`:
 
 ```bash
-cd web && npm run dev               # http://localhost:5173/ui/
-npm run lint && npm run typecheck && npm test   # checks
+cd web && npm ci && npm run dev    # http://localhost:5173/ui/
+cd web && npm run lint && npm run typecheck && npm test   # checks
 ```
 
 ## Configuration

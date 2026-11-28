@@ -19,11 +19,19 @@ export function statusKind(status: string): StatusKind {
 
 const GLYPH: Record<StatusKind, string> = { ok: "✓", error: "✗", cancelled: "–", running: "●" };
 
-// Local wall-clock time, so it reads like the clock on the user's screen.
-function hhmm(iso: string): string {
+// Local wall-clock time, so it reads like the clock on the user's screen; runs
+// of earlier days also show the date.
+function when(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (d.toDateString() === new Date().toDateString()) return time;
+  const day = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${day} ${time}`;
+}
+
+function fullDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("en-US");
 }
 
 interface Props {
@@ -95,8 +103,8 @@ export function History({ selectedRunId, refreshKey = 0 }: Props) {
                     <span aria-hidden="true">{GLYPH[kind]}</span>
                     <span className="visually-hidden">{r.status}</span>
                   </span>
-                  <time className="run-time" dateTime={r.created_at}>
-                    {hhmm(r.created_at)}
+                  <time className="run-time" dateTime={r.created_at} title={fullDateTime(r.created_at)}>
+                    {when(r.created_at)}
                   </time>
                   <span className="run-strategy">{r.strategy}</span>
                   <span className="run-question">{r.question}</span>

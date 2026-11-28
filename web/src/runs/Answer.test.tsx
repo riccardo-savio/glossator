@@ -33,6 +33,15 @@ describe("Answer", () => {
     expect(screen.getByText("Budget exhausted, the answer may be incomplete.")).toBeTruthy();
   });
 
+  it.each(["CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED", "ERROR"])(
+    "says how a %s run without a result ended",
+    (status) => {
+      const detail: RunDetail = { ...loadRun("error"), status, error: null, result: null };
+      render(<Answer detail={detail} onOpenChunk={vi.fn()} />);
+      expect(screen.getByText(`Run ended with status ${status}.`)).toBeTruthy();
+    },
+  );
+
   it("shows the error for a failed run", () => {
     const detail = loadRun("error");
     render(<Answer detail={detail} onOpenChunk={vi.fn()} />);

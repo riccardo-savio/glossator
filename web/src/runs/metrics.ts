@@ -19,7 +19,7 @@ export function formatUsage(r: AskResult): string {
   return [
     `${formatTokens(prompt_tokens)} tok in`,
     `${formatTokens(completion_tokens)} tok out`,
-    `${calls} model calls`,
+    `${calls} ${calls === 1 ? "model call" : "model calls"}`,
     formatMs(totalLatencyMs(r)),
   ].join(" · ");
 }

@@ -12,7 +12,7 @@ import { StepRow } from "./steps/StepRow";
 import type { useRun } from "./useRun";
 
 const STALE_NOTICE =
-  'No progress for 3 min. If the server was restarted, run "glossa runs recover".';
+  'No progress for 3 min. If the glossa process stopped, restarting "glossa serve" resumes the run.';
 
 interface Props {
   state: ReturnType<typeof useRun>;

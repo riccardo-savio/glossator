@@ -1,4 +1,4 @@
-import type { RunDetail } from "../api/types";
+import { isTerminal, type RunDetail } from "../api/types";
 import { formatUsage } from "./metrics";
 import type { OpenChunk } from "./steps/labels";
 
@@ -8,15 +8,15 @@ interface Props {
 }
 
 export function Answer({ detail, onOpenChunk }: Props) {
-  if (detail.status === "ERROR") {
+  const r = detail.result;
+  if (!r) {
+    if (!isTerminal(detail.status)) return null;
     return (
       <section className="answer">
-        <p className="error">{detail.error}</p>
+        <p className="error">{detail.error ?? `Run ended with status ${detail.status}.`}</p>
       </section>
     );
   }
-  const r = detail.result;
-  if (!r) return null;
   return (
     <section className="answer">
       <p className="answer-text">{r.answer}</p>
