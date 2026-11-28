@@ -20,8 +20,13 @@ export function StepRow({ step, onOpenChunk }: { step: RunStep; onOpenChunk: Ope
   const [open, setOpen] = useState(false);
   const tokens = step.usage ? step.usage.prompt_tokens + step.usage.completion_tokens : null;
   const label = stepLabel(step.name);
+  // Colors the row by route (answer / agent) in the stylesheet.
+  const route =
+    step.name === "route_step" && typeof step.detail.route === "string"
+      ? step.detail.route
+      : undefined;
   return (
-    <li className="step" data-ok={step.ok ? undefined : "false"}>
+    <li className="step" data-ok={step.ok ? undefined : "false"} data-route={route}>
       <div className="step-head">
         <span className="step-index">{step.index}</span>
         <span className="step-label">{label}</span>

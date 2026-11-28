@@ -52,6 +52,12 @@ describe("StepRow", () => {
     expect(screen.getByText("agent")).toBeInTheDocument();
     expect(screen.getByText(/needs two articles/)).toBeInTheDocument();
     expect(screen.getByText(/p=0\.82/)).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveAttribute("data-route", "agent");
+  });
+
+  it("marks only route steps with their route", () => {
+    renderStep(find("auto-answer", "retrieve_step"));
+    expect(screen.getByRole("listitem")).not.toHaveAttribute("data-route");
   });
 
   it("shows tool arguments and content only once expanded", async () => {
