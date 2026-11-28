@@ -155,6 +155,16 @@ def test_ui_serves_index_assets_and_spa_routes(web_client):
     assert "<title>glossa" in web_client.get("/ui/runs/abc:q1:auto:plain").text
 
 
+def test_ui_index_is_not_cached_and_missing_assets_are_404(web_client):
+    for path in ("/ui/", "/ui/runs/abc:q1:auto:plain"):
+        r = web_client.get(path)
+        assert r.status_code == 200
+        assert r.headers["cache-control"] == "no-cache"
+    assert web_client.get("/ui/assets/missing.js").status_code == 404
+    asset = web_client.get("/ui/assets/app.js")
+    assert asset.status_code == 200 and asset.text == "console.log(1)"
+
+
 def test_ui_never_serves_files_outside_the_build(web_client):
     for path in (
         "/ui/%2e%2e/secret.txt",

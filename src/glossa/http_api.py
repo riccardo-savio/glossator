@@ -183,6 +183,12 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
         file = _ui_file(web_dir, path)
         if file is None:
             return Response(_NOT_BUILT, status_code=503, media_type="text/plain")
+        if file.name == "index.html":
+            # A missing hashed asset must not turn into the SPA page.
+            if path.startswith("assets/"):
+                return Response("not found", status_code=404, media_type="text/plain")
+            # index.html names the current hashed assets: always revalidate it.
+            return FileResponse(file, headers={"Cache-Control": "no-cache"})
         return FileResponse(file)
 
     return app
