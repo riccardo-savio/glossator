@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatMs, formatTokens } from "./metrics";
+import type { AskResult } from "../api/types";
+import { loadRun } from "../test/fixtures";
+import { formatMs, formatTokens, formatUsage, totalLatencyMs } from "./metrics";
 
 describe("formatMs", () => {
   it.each([
@@ -24,5 +26,24 @@ describe("formatTokens", () => {
     [1234567, "1,234,567"],
   ])("formats %s as %s", (n, expected) => {
     expect(formatTokens(n)).toBe(expected);
+  });
+});
+
+const result: AskResult = {
+  ...loadRun("agentic").result!,
+  usage: { prompt_tokens: 10181, completion_tokens: 1290, calls: 5 },
+  timings_ms: { retrieve: 900, generate: 12000 },
+};
+
+describe("totalLatencyMs", () => {
+  it("sums timings_ms", () => {
+    expect(totalLatencyMs(result)).toBe(12900);
+    expect(totalLatencyMs({ ...result, timings_ms: {} })).toBe(0);
+  });
+});
+
+describe("formatUsage", () => {
+  it("joins tokens, calls and latency", () => {
+    expect(formatUsage(result)).toBe("10,181 tok in · 1,290 tok out · 5 model calls · 12.9 s");
   });
 });
