@@ -101,9 +101,14 @@ export function useRun(runId: string): RunState & { stale: boolean; elapsedMs: n
         send({ type: "done", detail, now: Date.now() });
         es.close();
       });
+      es.addEventListener("open", () => {
+        errors = 0;
+      });
       es.addEventListener("error", () => {
         errors += 1;
-        if (errors >= MAX_SSE_ERRORS) {
+        // CLOSED: the browser gave up for good (non-event-stream response) and
+        // will not retry, so no further error would ever come.
+        if (es.readyState === EventSource.CLOSED || errors >= MAX_SSE_ERRORS) {
           es.close();
           load(POLL_FALLBACK_MS, false);
         }

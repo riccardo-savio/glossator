@@ -81,6 +81,33 @@ describe("useRun", () => {
     expect(getRun).toHaveBeenCalledTimes(3);
   });
 
+  it("falls back to polling after a single error when the browser closed the stream", async () => {
+    vi.useFakeTimers();
+    getRun.mockResolvedValue(running());
+    const { result } = renderHook(() => useRun(done.run_id));
+    await flush();
+    const es = FakeEventSource.instances[0]!;
+    act(() => es.failClosed());
+    expect(es.closed).toBe(true);
+
+    getRun.mockResolvedValue(running(done.run_id, 2));
+    await act(() => vi.advanceTimersByTimeAsync(POLL_FALLBACK_MS));
+    expect(result.current.steps).toHaveLength(2);
+  });
+
+  it("resets the error count after an open", async () => {
+    getRun.mockResolvedValue(running());
+    renderHook(() => useRun(done.run_id));
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    const es = FakeEventSource.instances[0]!;
+    act(() => es.fail());
+    act(() => es.fail());
+    act(() => es.opened());
+    act(() => es.fail());
+    act(() => es.fail());
+    expect(es.closed).toBe(false);
+  });
+
   it("resets the error count after a successful message", async () => {
     getRun.mockResolvedValue(running());
     renderHook(() => useRun(done.run_id));
