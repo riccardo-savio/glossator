@@ -611,6 +611,7 @@ src/glossa/
   parsing/        EUR-Lex and HotpotQA parsing, cross-reference extraction
   inference/      OpenAI-compatible chat and embedding clients, local and remote rerankers
   db/             connection and migrations
+web/              web UI (React + TypeScript), built into web/dist and served under /ui/
 tests/            unit tests and Docker-based integration tests (fakes, no network)
 ```
 
