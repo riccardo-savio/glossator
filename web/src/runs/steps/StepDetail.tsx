@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { RunStep } from "../../api/types";
 import { ChunkList, isChunkRef, type ChunkRef } from "./ChunkList";
+import { formatMs, formatTokens } from "../metrics";
 import type { OpenChunk } from "./labels";
 
 type Detail = Record<string, unknown>;
@@ -23,6 +24,12 @@ function StringList({ items }: { items: string[] }) {
   );
 }
 
+const isUsage = (v: unknown): v is { prompt_tokens: number; completion_tokens: number } =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as Detail).prompt_tokens === "number" &&
+  typeof (v as Detail).completion_tokens === "number";
+
 interface ToolCall {
   name: string;
   arguments: string;
@@ -38,6 +45,13 @@ const isToolCall = (c: unknown): c is ToolCall =>
 // back to raw JSON instead of throwing on older or newer runs.
 function branch(step: RunStep, onOpenChunk: OpenChunk): ReactNode | null {
   const d = step.detail;
+  if (typeof d.error === "string") {
+    return (
+      <p className="step-error" role="alert">
+        {d.error}
+      </p>
+    );
+  }
   switch (step.name) {
     case "corpus_step": {
       const c = d.corpus as Detail | undefined;
@@ -73,6 +87,21 @@ function branch(step: RunStep, onOpenChunk: OpenChunk): ReactNode | null {
         <dl>
           <dt>Router</dt>
           <dd>{typeof d.router === "string" ? d.router : "none"}</dd>
+          {isUsage(d.usage) && (
+            <>
+              <dt>Tokens</dt>
+              <dd>
+                {formatTokens(d.usage.prompt_tokens)} in · {formatTokens(d.usage.completion_tokens)}{" "}
+                out
+              </dd>
+            </>
+          )}
+          {typeof d.latency_ms === "number" && (
+            <>
+              <dt>Latency</dt>
+              <dd>{formatMs(d.latency_ms)}</dd>
+            </>
+          )}
         </dl>
       );
     case "agent_turn_step": {
@@ -97,6 +126,7 @@ function branch(step: RunStep, onOpenChunk: OpenChunk): ReactNode | null {
       if (chunks === null) return null;
       return (
         <>
+          {typeof d.name === "string" && <p className="tool-name">{d.name}</p>}
           <h4>Arguments</h4>
           <pre>{d.arguments}</pre>
           <h4>Content</h4>

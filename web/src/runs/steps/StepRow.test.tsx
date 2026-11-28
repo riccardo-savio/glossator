@@ -66,9 +66,40 @@ describe("StepRow", () => {
     expect(pres[1].textContent).toBe(step.detail.content);
   });
 
-  it("marks a failed tool step", () => {
-    renderStep({ ...find("agentic", "tool_step"), ok: false });
+  it("marks a failed tool step and shows its error", async () => {
+    const step = find("agentic", "tool_step");
+    renderStep({ ...step, ok: false, detail: { ...step.detail, error: "ToolError: boom" } });
     expect(screen.getByRole("listitem")).toHaveAttribute("data-ok", "false");
+    await expand();
+    expect(screen.getByRole("alert")).toHaveTextContent("ToolError: boom");
+  });
+
+  it("shows the error message of a failed generate step", async () => {
+    const step = find("error", "generate_step");
+    renderStep(step);
+    await expand();
+    expect(screen.getByRole("alert")).toHaveTextContent("LLMOutputError: fake failure");
+    expect(document.querySelector("pre")).toBeNull();
+  });
+
+  it("shows the router tokens and latency of a route step", async () => {
+    const step = find("auto-agent", "route_step");
+    const detail = {
+      ...step.detail,
+      usage: { prompt_tokens: 1234, completion_tokens: 56, calls: 1 },
+      latency_ms: 1500,
+    };
+    renderStep({ ...step, detail });
+    await expand();
+    expect(screen.getByText("1,234 in · 56 out")).toBeInTheDocument();
+    expect(screen.getByText("1.5 s")).toBeInTheDocument();
+  });
+
+  it("shows the tool name once expanded", async () => {
+    const step = find("agentic", "tool_step");
+    renderStep(step);
+    await expand();
+    expect(document.querySelector(".tool-name")).toHaveTextContent(String(step.detail.name));
   });
 
   it("does not mark a successful step", () => {

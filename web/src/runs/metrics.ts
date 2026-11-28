@@ -1,5 +1,6 @@
 export function formatMs(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const rounded = Math.round(ms);
+  if (rounded < 1000) return `${rounded} ms`;
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
