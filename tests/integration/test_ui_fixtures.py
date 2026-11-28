@@ -29,7 +29,8 @@ def shape(v):
     if isinstance(v, dict):
         return {k: shape(x) for k, x in v.items()}
     if isinstance(v, list):
-        return [shape(v[0])] if v else []
+        distinct = {json.dumps(shape(x), sort_keys=True) for x in v}
+        return [json.loads(s) for s in sorted(distinct)]
     return "null" if v is None else type(v).__name__
 
 
