@@ -184,6 +184,12 @@ def test_ui_file_helper_rejects_traversal(tmp_path):
     assert _ui_file(build, "../secret.txt") == build.resolve() / "index.html"
     assert _ui_file(build, "index.html") == build.resolve() / "index.html"
     assert _ui_file(tmp_path / "empty", "") is None
+    assert _ui_file(build, "a\x00b") == build.resolve() / "index.html"
+
+
+def test_ui_null_byte_path_falls_back_to_index(web_client):
+    r = web_client.get("/ui/%00")
+    assert r.status_code == 200 and "<title>glossa" in r.text
 
 
 def test_api_routes_unchanged_next_to_ui(web_client):

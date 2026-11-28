@@ -80,9 +80,12 @@ _NOT_BUILT = 'web UI not built: run "npm ci && npm run build" in web/'
 def _ui_file(web_dir: Path, path: str) -> Path | None:
     """The file to serve for a /ui/ path: itself if inside the build, else index.html."""
     root = web_dir.resolve()
-    candidate = (root / path).resolve()
-    if candidate.is_relative_to(root) and candidate.is_file():
-        return candidate
+    try:
+        candidate = (root / path).resolve()
+        if candidate.is_relative_to(root) and candidate.is_file():
+            return candidate
+    except (ValueError, OSError):  # e.g. a null byte or an over-long name
+        pass
     index = root / "index.html"
     return index if index.is_file() else None
 
