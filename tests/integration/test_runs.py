@@ -12,6 +12,7 @@ from glossa.store.repository import upsert_corpus
 from glossa.strategies.base import AskRequest
 from glossa.workflows.ask import ask_wf
 from glossa.workflows.ingest import ingest_document_wf
+from glossa.workflows.runtime import eval_queue
 
 pytestmark = pytest.mark.integration
 
@@ -129,3 +130,16 @@ def test_get_run_describes_route_steps(dbos_runtime, indexed_gdpr, scripted_rout
     assert run.steps[3].usage.prompt_tokens == 9 and run.steps[3].latency_ms is not None
     assert run.result.route.route == "answer"
     run.model_dump(mode="json")
+
+
+def test_list_runs_can_exclude_eval_runs(dbos_runtime, indexed_gdpr):
+    mine = [ask_wf(AskRequest(question=f"q{i}", corpus_id="gdpr")).run_id for i in range(2)]
+    evals = []
+    for i in range(3):  # newer than `mine`: without the filter they fill the page
+        rid = f"evx-{uuid4().hex[:6]}:q{i}:hybrid:plain"
+        with SetWorkflowID(rid):
+            eval_queue().enqueue(ask_wf, AskRequest(question=f"e{i}", corpus_id="gdpr"))
+        DBOS.retrieve_workflow(rid).get_result()
+        evals.append(rid)
+    assert [r.run_id for r in list_runs(DBOS, limit=2)] == evals[::-1][:2]
+    assert [r.run_id for r in list_runs(DBOS, limit=2, exclude_eval=True)] == mine[::-1]

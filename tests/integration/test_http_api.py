@@ -134,3 +134,8 @@ def test_unknown_chunk_is_404(client, conn):
 
 def test_malformed_chunk_id_is_422(client):
     assert client.get("/chunks/not-a-uuid").status_code == 422
+
+
+def test_runs_exclude_eval_param(client):
+    assert client.get("/runs?exclude_eval=true&limit=5").status_code == 200
+    assert client.get("/runs?exclude_eval=maybe").status_code == 422

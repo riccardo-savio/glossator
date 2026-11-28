@@ -21,6 +21,7 @@ from glossa.config import Settings
 from glossa.errors import NotFoundError
 from glossa.inference.base import Usage
 from glossa.strategies.base import AskRequest
+from glossa.workflows.runtime import EVAL_QUEUE
 
 ASK_WORKFLOW = "ask_wf"
 TERMINAL = {"SUCCESS", "ERROR", "CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"}
@@ -245,11 +246,41 @@ def _steps(reader: RunReader, run_id: str) -> list[dict]:
     return reader.list_workflow_steps(run_id, load_output=True)
 
 
-def list_runs(reader: RunReader, limit: int = 20) -> list[RunSummary]:
-    """The most recent ``ask`` runs, newest first."""
-    statuses = reader.list_workflows(
-        name=ASK_WORKFLOW, limit=limit, sort_desc=True, load_input=True, load_output=True
-    )
+_PAGE = 200
+
+
+def _newest_non_eval_ids(reader: RunReader, limit: int) -> list[str]:
+    """Ids of the newest ``limit`` ask runs not enqueued on the eval queue, newest first."""
+    ids: list[str] = []
+    offset = 0
+    while True:
+        page = reader.list_workflows(
+            name=ASK_WORKFLOW,
+            sort_desc=True,
+            limit=_PAGE,
+            offset=offset,
+            load_input=False,
+            load_output=False,
+        )
+        ids += [st.workflow_id for st in page if st.queue_name != EVAL_QUEUE]
+        if len(ids) >= limit or len(page) < _PAGE:
+            return ids[:limit]
+        offset += _PAGE
+
+
+def list_runs(reader: RunReader, limit: int = 20, exclude_eval: bool = False) -> list[RunSummary]:
+    """The most recent ``ask`` runs, newest first; ``exclude_eval`` skips the eval queue's."""
+    if exclude_eval:
+        ids = _newest_non_eval_ids(reader, limit)
+        if not ids:
+            return []
+        statuses = reader.list_workflows(
+            workflow_ids=ids, name=ASK_WORKFLOW, sort_desc=True, load_input=True, load_output=True
+        )
+    else:
+        statuses = reader.list_workflows(
+            name=ASK_WORKFLOW, limit=limit, sort_desc=True, load_input=True, load_output=True
+        )
     summaries = []
     for st in statuses:
         req, result = _request_of(st), _result_of(st)

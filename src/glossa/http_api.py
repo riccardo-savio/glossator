@@ -129,8 +129,10 @@ def create_app(settings: Settings, poll_s: float = 0.25) -> FastAPI:
         )
 
     @app.get("/runs")
-    def runs(limit: Annotated[int, Query(ge=1, le=500)] = 20) -> list[RunSummary]:
-        return list_runs(DBOS, limit)
+    def runs(
+        limit: Annotated[int, Query(ge=1, le=500)] = 20, exclude_eval: bool = False
+    ) -> list[RunSummary]:
+        return list_runs(DBOS, limit, exclude_eval)
 
     @app.get("/runs/{run_id}")
     def run(run_id: str) -> RunDetail:
