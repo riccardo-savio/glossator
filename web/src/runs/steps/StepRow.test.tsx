@@ -1,0 +1,117 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { RunStep } from "../../api/types";
+import { loadRun, type RunFixture } from "../../test/fixtures";
+import { StepRow } from "./StepRow";
+import { stepLabel } from "./labels";
+
+const FIXTURES: RunFixture[] = ["hybrid", "rerank", "agentic", "auto-answer", "auto-agent", "error"];
+
+function renderStep(step: RunStep, onOpenChunk = vi.fn()) {
+  render(
+    <ul>
+      <StepRow step={step} onOpenChunk={onOpenChunk} />
+    </ul>,
+  );
+  return onOpenChunk;
+}
+
+const find = (run: RunFixture, name: string) => loadRun(run).steps.find((s) => s.name === name)!;
+const expand = () => userEvent.click(screen.getByRole("button", { expanded: false }));
+
+describe("stepLabel", () => {
+  it("maps known names and leaves others alone", () => {
+    expect(stepLabel("route_signals_step")).toBe("Route signals");
+    expect(stepLabel("old_step")).toBe("old_step");
+    expect(stepLabel("toString")).toBe("toString");
+  });
+});
+
+describe("StepRow", () => {
+  it("renders every step of every fixture run", async () => {
+    for (const name of FIXTURES) {
+      for (const step of loadRun(name).steps) {
+        const { unmount } = render(
+          <ul>
+            <StepRow step={step} onOpenChunk={vi.fn()} />
+          </ul>,
+        );
+        expect(screen.getAllByRole("listitem")[0]).toBeInTheDocument();
+        await expand();
+        expect(screen.getByRole("button", { expanded: true })).toBeInTheDocument();
+        unmount();
+      }
+    }
+  });
+
+  it("shows the route, reason and p_agent without expanding", () => {
+    const step = find("auto-agent", "route_step");
+    const detail = { ...step.detail, route: "agent", reason: "needs two articles", p_agent: 0.8234 };
+    renderStep({ ...step, detail });
+    expect(screen.getByText("agent")).toBeInTheDocument();
+    expect(screen.getByText(/needs two articles/)).toBeInTheDocument();
+    expect(screen.getByText(/p=0\.82/)).toBeInTheDocument();
+  });
+
+  it("shows tool arguments and content only once expanded", async () => {
+    const step = find("agentic", "tool_step");
+    renderStep(step);
+    expect(screen.queryByRole("heading", { name: "Arguments" })).not.toBeInTheDocument();
+    expect(document.querySelector("pre")).toBeNull();
+    await expand();
+    expect(screen.getByRole("heading", { name: "Arguments" })).toBeInTheDocument();
+    const pres = document.querySelectorAll("pre");
+    expect(pres[0].textContent).toBe(step.detail.arguments);
+    expect(pres[1].textContent).toBe(step.detail.content);
+  });
+
+  it("marks a failed tool step", () => {
+    renderStep({ ...find("agentic", "tool_step"), ok: false });
+    expect(screen.getByRole("listitem")).toHaveAttribute("data-ok", "false");
+  });
+
+  it("does not mark a successful step", () => {
+    renderStep(find("agentic", "tool_step"));
+    expect(screen.getByRole("listitem")).not.toHaveAttribute("data-ok");
+  });
+
+  it("renders an unknown step as JSON", async () => {
+    const step: RunStep = {
+      index: 9,
+      name: "old_step",
+      ok: true,
+      summary: "legacy",
+      usage: null,
+      latency_ms: null,
+      detail: { output: { a: 1 } },
+    };
+    renderStep(step);
+    await expand();
+    expect(document.querySelector("pre")!.textContent).toBe(JSON.stringify(step.detail, null, 2));
+  });
+
+  it("falls back to JSON when a known step has an unexpected shape", async () => {
+    const step = { ...find("hybrid", "retrieve_step"), detail: { chunks: "nope" } };
+    renderStep(step);
+    await expand();
+    expect(document.querySelector("pre")!.textContent).toBe(JSON.stringify(step.detail, null, 2));
+  });
+
+  it("renders tool content with HTML as text", async () => {
+    const step = find("agentic", "tool_step");
+    renderStep({ ...step, detail: { ...step.detail, content: "<script>x</script>" } });
+    await expand();
+    expect(screen.getByText("<script>x</script>")).toBeInTheDocument();
+    expect(document.querySelector("script")).toBeNull();
+  });
+
+  it("opens a chunk from a retrieve step", async () => {
+    const step = find("hybrid", "retrieve_step");
+    const first = (step.detail.chunks as { chunk_id: string; heading: string }[])[0];
+    const onOpenChunk = renderStep(step);
+    await expand();
+    await userEvent.click(screen.getByText(first.heading));
+    expect(onOpenChunk).toHaveBeenCalledWith(first.chunk_id, first.heading);
+  });
+});
