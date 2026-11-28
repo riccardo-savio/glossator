@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import * as client from "./api/client";
-import { corpora, runs } from "./test/fixtures";
+import { corpora, loadRun, runs } from "./test/fixtures";
 import { routes } from "./App";
 
 let listRuns: MockInstance<typeof client.listRuns>;
@@ -27,13 +27,15 @@ function renderAt(path: string) {
 describe("App", () => {
   it("asks, refreshes the history and opens the new run", async () => {
     vi.spyOn(client, "startAsk").mockResolvedValue({ run_id: "e:q1:auto:plain" });
+    const run = { ...loadRun("hybrid"), run_id: "e:q1:auto:plain" };
+    vi.spyOn(client, "getRun").mockResolvedValue(run);
     const router = renderAt("/");
     await userEvent.type(await screen.findByLabelText("Question"), "q");
     await screen.findAllByRole("link", { name: /Quando/ });
     const before = listRuns.mock.calls.length;
     await userEvent.click(screen.getByRole("button", { name: "Ask" }));
     expect(router.state.location.pathname).toBe("/runs/e%3Aq1%3Aauto%3Aplain");
-    expect(await screen.findByText("e:q1:auto:plain")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "e:q1:auto:plain" })).toBeTruthy();
     expect(listRuns.mock.calls.length).toBeGreaterThan(before);
   });
 

@@ -1,13 +1,10 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { startAsk } from "../api/client";
-import type { AnswerFormat, CorpusInfo, ProfileInfo, Strategy } from "../api/types";
+import type { AnswerFormat, CorpusInfo, Strategy } from "../api/types";
 import { ErrorBanner } from "../ui/ErrorBanner";
-import { DEFAULT_ASK } from "./askDefaults";
+import { DEFAULT_ASK, indexedProfiles as indexed, STRATEGIES } from "./askDefaults";
 
-const STRATEGIES: Strategy[] = ["auto", "dense", "hybrid", "hybrid+rerank", "agentic"];
 const FORMATS: AnswerFormat[] = ["prose", "short"];
-
-const indexed = (c: CorpusInfo): ProfileInfo[] => c.profiles.filter((p) => p.chunks > 0);
 
 interface Props {
   corpora: CorpusInfo[];

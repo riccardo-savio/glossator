@@ -1,0 +1,157 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { routes } from "../App";
+import * as client from "../api/client";
+import type { RunDetail } from "../api/types";
+import { FakeEventSource } from "../test/fakeEventSource";
+import { corpora, loadRun, runs } from "../test/fixtures";
+import { STALE_MS } from "./runState";
+
+const hybrid = loadRun("hybrid");
+const agentic = loadRun("agentic");
+const running = (d: RunDetail): RunDetail => ({
+  ...d,
+  status: "PENDING",
+  result: null,
+  steps: d.steps.slice(0, 1),
+});
+
+let getRun: MockInstance<typeof client.getRun>;
+let listRuns: MockInstance<typeof client.listRuns>;
+
+// Serves each run by id; an unknown id is a 404, like the API.
+function serve(...details: RunDetail[]) {
+  getRun.mockImplementation((id) => {
+    const d = details.find((x) => x.run_id === id);
+    return d ? Promise.resolve(d) : Promise.reject(new client.ApiError(404, "Run not found"));
+  });
+}
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+const runPath = (id: string, withId?: string) =>
+  `/runs/${encodeURIComponent(id)}` + (withId ? `?with=${encodeURIComponent(withId)}` : "");
+
+const main = () => within(screen.getByRole("main"));
+
+beforeEach(() => {
+  FakeEventSource.install();
+  getRun = vi.spyOn(client, "getRun");
+  listRuns = vi.spyOn(client, "listRuns").mockResolvedValue(runs());
+  vi.spyOn(client, "listCorpora").mockResolvedValue(corpora());
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("RunPage", () => {
+  it("reruns the question and opens both runs side by side", async () => {
+    const request = { ...hybrid.request, strategy: "hybrid+rerank" as const };
+    serve(hybrid, { ...agentic, run_id: "new-run", request });
+    const startAsk = vi.spyOn(client, "startAsk").mockResolvedValue({ run_id: "new-run" });
+    const router = renderAt(runPath(hybrid.run_id));
+
+    const strategy = await main().findByLabelText("Strategy");
+    expect(strategy).toHaveValue("agentic");
+    expect(main().getByLabelText("Profile")).toHaveValue("plain");
+    await userEvent.selectOptions(strategy, "hybrid+rerank");
+    const before = listRuns.mock.calls.length;
+    await userEvent.click(main().getByRole("button", { name: "Rerun" }));
+
+    expect(startAsk).toHaveBeenCalledWith({ ...request, profile: "plain" });
+    expect(router.state.location.pathname).toBe(runPath(hybrid.run_id));
+    expect(router.state.location.search).toBe("?with=new-run");
+    expect(listRuns.mock.calls.length).toBeGreaterThan(before);
+    expect(await main().findByRole("heading", { name: "new-run" })).toBeTruthy();
+    expect(main().getByRole("heading", { name: hybrid.run_id })).toBeTruthy();
+    expect(main().getByRole("table", { name: "Comparison" })).toBeTruthy();
+    expect(main().queryByRole("button", { name: "Rerun" })).toBeNull();
+  });
+
+  it("shows the error when the rerun cannot start", async () => {
+    serve(hybrid);
+    vi.spyOn(client, "startAsk").mockRejectedValue(new client.ApiError(422, "unknown profile"));
+    const router = renderAt(runPath(hybrid.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "Rerun" }));
+    expect(await main().findByRole("alert")).toHaveTextContent("unknown profile");
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("compares finished runs and shows the status of a running one", async () => {
+    serve(hybrid, running(agentic));
+    renderAt(runPath(hybrid.run_id, agentic.run_id));
+
+    const table = await main().findByRole("table", { name: "Comparison" });
+    const [, left, right] = within(table).getAllByRole("row");
+    expect(await within(right!).findByText("PENDING")).toBeTruthy();
+    await within(left!).findByText("1,400");
+    // tokens in, tokens out, model calls, latency = sum of timings_ms (91.7 + 0.1 ms)
+    expect(within(left!).getAllByRole("cell").map((c) => c.textContent)).toEqual([
+      "1,400",
+      "2",
+      "2",
+      "92 ms",
+    ]);
+    expect(within(left!).getByRole("rowheader")).toHaveTextContent("hybrid · plain");
+    expect(within(right!).getByRole("rowheader")).toHaveTextContent("agentic · plain");
+    expect(main().getAllByText(/Running…/)).toHaveLength(1);
+  });
+
+  it("closes either column", async () => {
+    serve(hybrid, agentic);
+    const router = renderAt(runPath(hybrid.run_id, agentic.run_id));
+
+    const closeRight = await main().findByRole("button", { name: `Close run ${agentic.run_id}` });
+    await userEvent.click(closeRight);
+    expect(router.state.location.pathname).toBe(runPath(hybrid.run_id));
+    expect(router.state.location.search).toBe("");
+    expect(await main().findByRole("heading", { name: hybrid.run_id })).toBeTruthy();
+    expect(main().queryByRole("table", { name: "Comparison" })).toBeNull();
+
+    await act(() => router.navigate(runPath(hybrid.run_id, agentic.run_id)));
+    const closeLeft = await main().findByRole("button", { name: `Close run ${hybrid.run_id}` });
+    await userEvent.click(closeLeft);
+    expect(router.state.location.pathname).toBe(runPath(agentic.run_id));
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("opens a run whose id has colons", async () => {
+    serve({ ...hybrid, run_id: "e:q1:auto:plain" });
+    renderAt("/runs/e%3Aq1%3Aauto%3Aplain");
+    expect(await main().findByRole("heading", { name: "e:q1:auto:plain" })).toBeTruthy();
+    expect(getRun).toHaveBeenCalledWith("e:q1:auto:plain", expect.anything());
+  });
+
+  it("says when a run does not exist", async () => {
+    serve();
+    renderAt(runPath("missing"));
+    expect(await main().findByText("Run not found.")).toBeTruthy();
+    expect(main().getByRole("link", { name: "Ask a new question" })).toHaveAttribute("href", "/");
+  });
+
+  it("warns when a running run makes no progress for 3 minutes", async () => {
+    vi.useFakeTimers();
+    serve(running(hybrid));
+    renderAt(runPath(hybrid.run_id));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(FakeEventSource.open).toHaveLength(1);
+    expect(main().getByText(/^Running…/)).toBeTruthy();
+    expect(main().queryByRole("button", { name: "Rerun" })).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(STALE_MS + 1000));
+    expect(
+      main().getByText(
+        'No progress for 3 min. If the server was restarted, run "glossa runs recover".',
+      ),
+    ).toBeTruthy();
+    expect(main().queryByText(/^Running…/)).toBeNull();
+  });
+});

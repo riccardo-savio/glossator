@@ -9,7 +9,8 @@ export const HISTORY_LIMIT = 50;
 
 type StatusKind = "ok" | "error" | "cancelled" | "running";
 
-function statusKind(status: string): StatusKind {
+// The `data-status` of a `.run-status`: the color (and pulse) of a run status.
+export function statusKind(status: string): StatusKind {
   if (status === "SUCCESS") return "ok";
   if (status === "CANCELLED") return "cancelled";
   if (status === "ERROR" || status === "MAX_RECOVERY_ATTEMPTS_EXCEEDED") return "error";
