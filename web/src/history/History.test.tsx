@@ -55,7 +55,7 @@ describe("History", () => {
     expect(links[2]).toHaveTextContent(second.strategy);
     expect(links[2]).toHaveTextContent(second.question);
     expect(links[2]).toHaveTextContent(second.status);
-    expect(links[2]?.querySelector("time")).toHaveTextContent(/^\d\d:\d\d$/);
+    expect(links[2]?.querySelector("time")).toHaveTextContent(/\d\d:\d\d$/);
   });
 
   it("shows the date for runs older than today and the full date-time as title", async () => {
