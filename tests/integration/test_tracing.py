@@ -1,8 +1,8 @@
 import pytest
 from tests.fakes import calls
 
-from glossa.strategies.base import AskRequest
-from glossa.workflows.ask import ask_wf
+from glossator.strategies.base import AskRequest
+from glossator.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 

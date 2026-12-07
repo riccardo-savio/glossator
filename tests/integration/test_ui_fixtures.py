@@ -1,6 +1,6 @@
 """The web UI's JSON fixtures come from real runs and are checked against the API's shape.
 
-Regenerate them with `GLOSSA_UPDATE_UI_FIXTURES=1 uv run pytest <this file>`.
+Regenerate them with `GLOSSATOR_UPDATE_UI_FIXTURES=1 uv run pytest <this file>`.
 """
 
 import json
@@ -11,11 +11,11 @@ import pytest
 from fastapi.testclient import TestClient
 from tests.helpers import wait_terminal
 
-from glossa.http_api import create_app
+from glossator.http_api import create_app
 
 pytestmark = pytest.mark.integration
 
-UPDATE = os.environ.get("GLOSSA_UPDATE_UI_FIXTURES") == "1"
+UPDATE = os.environ.get("GLOSSATOR_UPDATE_UI_FIXTURES") == "1"
 FIXTURES = Path(__file__).parents[2] / "web" / "src" / "fixtures"
 
 
@@ -41,7 +41,7 @@ def check_or_write(name: str, data) -> None:
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
         return
     assert shape(data) == shape(json.loads(path.read_text())), (
-        f"{name}: regenerate with GLOSSA_UPDATE_UI_FIXTURES=1"
+        f"{name}: regenerate with GLOSSATOR_UPDATE_UI_FIXTURES=1"
     )
 
 

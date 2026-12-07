@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from glossa.errors import ConfigError
-from glossa.eval.datasets import gold_matches, load_dataset
-from glossa.parsing.hotpotqa import passage_key
-from glossa.sources.hotpotqa import cache_path
+from glossator.errors import ConfigError
+from glossator.eval.datasets import gold_matches, load_dataset
+from glossator.parsing.hotpotqa import passage_key
+from glossator.sources.hotpotqa import cache_path
 
 HOTPOT = Path(__file__).parents[1] / "fixtures" / "hotpotqa" / "rows.jsonl"
 GDPR_ITEMS = Path(__file__).parents[1] / "fixtures" / "eval" / "gdpr_items.jsonl"

@@ -6,12 +6,12 @@ import pytest
 from fastembed.rerank.cross_encoder import TextCrossEncoder
 from tests.fakes import OverlapReranker
 
-from glossa.config import Settings
-from glossa.domain import Chunk, ScoredChunk
-from glossa.errors import ConfigError, InferenceError
-from glossa.inference import rerank
-from glossa.inference.factory import get_reranker
-from glossa.inference.rerank import LocalReranker, RemoteReranker, rerank_chunks
+from glossator.config import Settings
+from glossator.domain import Chunk, ScoredChunk
+from glossator.errors import ConfigError, InferenceError
+from glossator.inference import rerank
+from glossator.inference.factory import get_reranker
+from glossator.inference.rerank import LocalReranker, RemoteReranker, rerank_chunks
 
 DEFAULT_MODEL = Settings.model_fields["rerank_model"].default
 
@@ -32,7 +32,7 @@ def scored(text: str) -> ScoredChunk:
 
 def settings(monkeypatch, **extra) -> Settings:
     env = {
-        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossa",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossator",
         "LLM_BASE_URL": "http://llm/v1",
         "LLM_MODEL": "m",
         "EMBED_BASE_URL": "http://emb/v1",
@@ -180,7 +180,7 @@ def test_get_reranker_remote_requires_base_url(monkeypatch):
 def test_get_reranker_local_is_memoized_and_factory_override_wins(monkeypatch):
     s = settings(monkeypatch)
     assert get_reranker(s) is get_reranker(s)
-    s = settings(monkeypatch, GLOSSA_RERANKER_FACTORY="tests.fakes:fake_reranker_factory")
+    s = settings(monkeypatch, GLOSSATOR_RERANKER_FACTORY="tests.fakes:fake_reranker_factory")
     assert isinstance(get_reranker(s), OverlapReranker)
 
 
@@ -189,6 +189,8 @@ def test_cli_start_does_not_load_onnxruntime():
     import subprocess
     import sys
 
-    code = "import sys, glossa.cli; print('fastembed' in sys.modules, 'onnxruntime' in sys.modules)"
+    code = (
+        "import sys, glossator.cli; print('fastembed' in sys.modules, 'onnxruntime' in sys.modules)"
+    )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "False False"

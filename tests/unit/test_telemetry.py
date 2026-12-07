@@ -7,10 +7,10 @@ from opentelemetry import trace
 from opentelemetry.trace import StatusCode
 from pydantic import BaseModel
 
-from glossa.errors import InferenceError, LLMOutputError
-from glossa.inference.openai_compat import OpenAIChat, OpenAIEmbedder
-from glossa.inference.rerank import RemoteReranker
-from glossa.telemetry import genai_span, setup_tracing, tracing_enabled
+from glossator.errors import InferenceError, LLMOutputError
+from glossator.inference.openai_compat import OpenAIChat, OpenAIEmbedder
+from glossator.inference.rerank import RemoteReranker
+from glossator.telemetry import genai_span, setup_tracing, tracing_enabled
 
 
 class RawAnswer(BaseModel):
@@ -103,7 +103,7 @@ def test_rerank_span_counts_documents(span_exporter):
         "q", ["a", "b"]
     )
     (span,) = spans_named(span_exporter, "rerank rm")
-    assert span.attributes["glossa.rerank.documents"] == 2
+    assert span.attributes["glossator.rerank.documents"] == 2
 
 
 def test_setup_tracing_is_idempotent(span_exporter):
@@ -115,7 +115,7 @@ def test_setup_tracing_is_idempotent(span_exporter):
 
 def test_no_endpoint_no_tracing():
     # A fresh interpreter: the global provider of this process is already installed.
-    code = "from glossa.telemetry import setup_tracing; print(setup_tracing())"
+    code = "from glossator.telemetry import setup_tracing; print(setup_tracing())"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.stdout.strip() == "False"
 

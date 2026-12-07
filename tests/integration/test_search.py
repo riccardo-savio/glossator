@@ -1,7 +1,7 @@
 import pytest
 from tests.fakes import HashEmbedder
 
-from glossa.store.search import dense_search, keyword_search
+from glossator.store.search import dense_search, keyword_search
 
 pytestmark = pytest.mark.integration
 

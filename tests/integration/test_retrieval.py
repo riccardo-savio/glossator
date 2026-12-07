@@ -1,10 +1,10 @@
 import pytest
 from tests.fakes import HashEmbedder
 
-from glossa.domain import Corpus
-from glossa.retrieval import search_chunks
-from glossa.store.repository import list_corpora
-from glossa.strategies.base import AskRequest, get_strategy
+from glossator.domain import Corpus
+from glossator.retrieval import search_chunks
+from glossator.store.repository import list_corpora
+from glossator.strategies.base import AskRequest, get_strategy
 
 pytestmark = pytest.mark.integration
 

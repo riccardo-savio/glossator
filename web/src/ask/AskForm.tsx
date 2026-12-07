@@ -152,7 +152,7 @@ export function AskForm({ corpora, onStarted }: Props) {
         </details>
       </div>
       {corpus === undefined && (
-        <p className="hint">No corpus is indexed yet: run "glossa ingest" first.</p>
+        <p className="hint">No corpus is indexed yet: run "glossator ingest" first.</p>
       )}
       <div className="ask-question">
         <label className="visually-hidden" htmlFor="ask-question">

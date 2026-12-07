@@ -1,5 +1,5 @@
-from glossa.domain import Chunk, ScoredChunk
-from glossa.workflows.agentic import FINALIZE_MAX_CHUNKS, finalize_context
+from glossator.domain import Chunk, ScoredChunk
+from glossator.workflows.agentic import FINALIZE_MAX_CHUNKS, finalize_context
 
 
 def _seen(n: int) -> dict[str, ScoredChunk]:

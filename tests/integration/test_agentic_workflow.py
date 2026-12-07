@@ -1,11 +1,11 @@
 import pytest
 from tests.fakes import calls
 
-from glossa.answer import NO_CONTEXT_ANSWER, SHORT_ANSWER_NOTE
-from glossa.domain import chunk_id, section_id
-from glossa.errors import LLMOutputError
-from glossa.strategies.base import AskRequest
-from glossa.workflows.ask import ask_wf
+from glossator.answer import NO_CONTEXT_ANSWER, SHORT_ANSWER_NOTE
+from glossator.domain import chunk_id, section_id
+from glossator.errors import LLMOutputError
+from glossator.strategies.base import AskRequest
+from glossator.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 
@@ -176,9 +176,9 @@ def test_citing_a_section_only_listed_by_follow_reference_is_dropped(
 def test_seeded_agent_can_cite_seed_chunks_without_searching(
     dbos_runtime, conn, indexed_gdpr, scripted_chat, cid
 ):
-    from glossa.domain import Corpus, ScoredChunk
-    from glossa.store.repository import chunks_by_ids
-    from glossa.workflows.agentic import run_agentic
+    from glossator.domain import Corpus, ScoredChunk
+    from glossator.store.repository import chunks_by_ids
+    from glossator.workflows.agentic import run_agentic
 
     seed_id = str(cid("art-6/par-1"))
     seed = [ScoredChunk(chunk=c, score=0.9) for c in chunks_by_ids(conn, [seed_id])]

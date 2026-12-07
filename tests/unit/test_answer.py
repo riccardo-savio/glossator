@@ -1,13 +1,13 @@
 import uuid
 
-from glossa.answer import (
+from glossator.answer import (
     NO_CONTEXT_ANSWER,
     SHORT_ANSWER_NOTE,
     RawAnswer,
     build_messages,
     validate_citations,
 )
-from glossa.domain import Chunk, ScoredChunk
+from glossator.domain import Chunk, ScoredChunk
 
 
 def sc(name: str, heading: str = "H", text: str = "T") -> ScoredChunk:

@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 from dbos import DBOS, SetWorkflowID
-from tests.helpers import GDPR_ITEMS, glossa
+from tests.helpers import GDPR_ITEMS, glossator
 
-from glossa.errors import ConfigError
-from glossa.eval.datasets import EvalItem, load_dataset
-from glossa.eval.store import count_results, list_evals, load_results, save_eval_run
-from glossa.eval.workflow import EvalConfig, EvalSummary, child_run_id, eval_wf
+from glossator.errors import ConfigError
+from glossator.eval.datasets import EvalItem, load_dataset
+from glossator.eval.store import count_results, list_evals, load_results, save_eval_run
+from glossator.eval.workflow import EvalConfig, EvalSummary, child_run_id, eval_wf
 
 pytestmark = pytest.mark.integration
 
@@ -114,7 +114,7 @@ def test_failed_ask_is_recorded_and_eval_continues(dbos_runtime, conn, indexed_g
 
 
 def test_cli_rejects_missing_profile(env_with_indexed_gdpr):
-    out = glossa(
+    out = glossator(
         "eval", "run", f"file:{GDPR_ITEMS}", "--profile", "contextual", env=env_with_indexed_gdpr
     )
     assert out.returncode == 2 and "no chunks for profile 'contextual'" in out.stderr
@@ -123,14 +123,14 @@ def test_cli_rejects_missing_profile(env_with_indexed_gdpr):
 def test_cli_runs_an_eval_and_reports_it_again_by_name(env_with_indexed_gdpr):
     env = env_with_indexed_gdpr
     args = ("eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "dense", "--name", "cli1")
-    first = glossa(*args, env=env)
+    first = glossator(*args, env=env)
     assert first.returncode == 0, first.stdout + first.stderr
     assert "eval cli1" in first.stderr
-    summary = "eval cli1: 2 runs, 0 failed; see glossa eval report cli1"
+    summary = "eval cli1: 2 runs, 0 failed; see glossator eval report cli1"
     assert summary in first.stdout
-    again = glossa(*args, env=env)
+    again = glossator(*args, env=env)
     assert again.returncode == 0 and summary in again.stdout
-    runs = glossa("runs", "list", "--json", env=env)
+    runs = glossator("runs", "list", "--json", env=env)
     assert runs.stdout.count('"cli1:') == 2  # no new ask run the second time
 
 
@@ -181,7 +181,7 @@ def test_cli_rejects_invalid_asks_before_starting(env_with_indexed_gdpr, tmp_pat
         + '{"id": "blank", "corpus_id": "gdpr", "question": " ", "reference_answer": "r",'
         ' "gold_section_keys": ["art-7"]}\n'
     )
-    out = glossa(
+    out = glossator(
         "eval",
         "run",
         f"file:{bad}",
@@ -193,7 +193,7 @@ def test_cli_rejects_invalid_asks_before_starting(env_with_indexed_gdpr, tmp_pat
     )
     assert out.returncode == 2 and "item 'blank'" in out.stderr, out.stderr
     assert "eval bad1" not in out.stderr  # nothing was started
-    runs = glossa("runs", "list", "--json", env=env_with_indexed_gdpr)
+    runs = glossator("runs", "list", "--json", env=env_with_indexed_gdpr)
     assert '"bad1:' not in runs.stdout
 
 
@@ -204,7 +204,7 @@ def test_cli_shows_unjudged_runs(env_with_indexed_gdpr, tmp_path):
         + '{"id": "nojudge", "corpus_id": "gdpr", "question": "UNJUDGEABLE consenso",'
         ' "reference_answer": "r", "gold_section_keys": ["art-7"]}\n'
     )
-    out = glossa(
+    out = glossator(
         "eval",
         "run",
         f"file:{items}",
@@ -215,16 +215,16 @@ def test_cli_shows_unjudged_runs(env_with_indexed_gdpr, tmp_path):
         env=env_with_indexed_gdpr,
     )
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "eval uj1: 3 runs, 0 failed, 1 unjudged; see glossa eval report uj1" in out.stdout
+    assert "eval uj1: 3 runs, 0 failed, 1 unjudged; see glossator eval report uj1" in out.stdout
 
 
 def test_cli_eval_report_and_list(env_with_indexed_gdpr):
     env = env_with_indexed_gdpr
-    ran = glossa(
+    ran = glossator(
         "eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "dense", "--name", "e-cli", env=env
     )
     assert ran.returncode == 0, ran.stdout + ran.stderr
-    report = glossa("eval", "report", "e-cli", env=env)
+    report = glossator("eval", "report", "e-cli", env=env)
     assert report.returncode == 0, report.stderr
     assert (
         "| dataset | strategy | profile | n | err | recall | EM | F1 | correct | faithful"
@@ -233,13 +233,13 @@ def test_cli_eval_report_and_list(env_with_indexed_gdpr):
     ) in report.stdout
     assert "| gdpr_items | dense | plain |" in report.stdout
     assert "| corpus | profile | embedding tokens |" in report.stdout
-    latest = glossa("eval", "report", "--price-in", "1", "--price-out", "2", env=env)
+    latest = glossator("eval", "report", "--price-in", "1", "--price-out", "2", env=env)
     assert latest.returncode == 0 and "USD/q" in latest.stdout
-    lone = glossa("eval", "report", "e-cli", "--price-in", "1", env=env)
+    lone = glossator("eval", "report", "e-cli", "--price-in", "1", env=env)
     assert lone.returncode == 2
-    missing = glossa("eval", "report", "nope", env=env)
+    missing = glossator("eval", "report", "nope", env=env)
     assert missing.returncode == 2 and "not found" in missing.stderr
-    listing = glossa("eval", "list", env=env)
+    listing = glossator("eval", "list", env=env)
     assert listing.returncode == 0 and "e-cli" in listing.stdout
 
 
@@ -270,7 +270,7 @@ def test_eval_saves_route_of_auto_runs(
 
 def test_cli_eval_run_skip_drops_first_questions(env_with_indexed_gdpr):
     env = env_with_indexed_gdpr
-    out = glossa(
+    out = glossator(
         "eval",
         "run",
         f"file:{GDPR_ITEMS}",

@@ -1,6 +1,6 @@
-# glossa
+# glossator
 
-glossa is a durable agentic RAG engine built on [DBOS](https://docs.dbos.dev) and a single
+glossator is a durable agentic RAG engine built on [DBOS](https://docs.dbos.dev) and a single
 [ParadeDB](https://www.paradedb.com) Postgres instance. Ingestion and question answering run
 as resumable workflows: if the process dies mid-run, the next start picks up from the last
 completed step instead of redoing (and re-paying for) the work. Hybrid retrieval (dense
@@ -20,38 +20,38 @@ to build the web UI.
 uv sync
 docker compose up -d              # ParadeDB on localhost:5432
 cp .env.example .env              # then edit the model endpoints
-uv run glossa db init               # create the schema, check EMBED_DIM
+uv run glossator db init               # create the schema, check EMBED_DIM
 
-uv run glossa corpus create gdpr --name "GDPR" --lang it
-uv run glossa corpus create aiact --name "AI Act" --lang it
-uv run glossa ingest gdpr eurlex:32016R0679
-uv run glossa ingest aiact eurlex:32024R1689
+uv run glossator corpus create gdpr --name "GDPR" --lang it
+uv run glossator corpus create aiact --name "AI Act" --lang it
+uv run glossator ingest gdpr eurlex:32016R0679
+uv run glossator ingest aiact eurlex:32024R1689
 
-uv run glossa ask gdpr "Quali sono le basi giuridiche del trattamento?"
-uv run glossa ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
+uv run glossator ask gdpr "Quali sono le basi giuridiche del trattamento?"
+uv run glossator ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?" --json
 ```
 
-`glossa ask` uses the `auto` strategy unless told otherwise (see Auto strategy): it prints
+`glossator ask` uses the `auto` strategy unless told otherwise (see Auto strategy): it prints
 the route it took and why, then the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
 Options: `--strategy auto|hybrid|hybrid+rerank|dense|agentic` (default `auto`), `--top-k N`, `--max-steps N`, `--max-tokens N`.
-Every ask is a durable run: `glossa ask` prints `run <run_id>` and one line per completed step
+Every ask is a durable run: `glossator ask` prints `run <run_id>` and one line per completed step
 on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 
 If EUR-Lex blocks the download, save the act's HTML from the EUR-Lex site and ingest it
-from disk: `glossa ingest gdpr file:/path/to/act.html`.
+from disk: `glossator ingest gdpr file:/path/to/act.html`.
 
 To try the engine on a multi-hop QA benchmark instead of legal text, ingest the first
 questions of HotpotQA (distractor, validation) as one document of Wikipedia passages:
-`glossa corpus create hotpot --name HotpotQA --lang en` and `glossa ingest hotpot hotpotqa:300`
+`glossator corpus create hotpot --name HotpotQA --lang en` and `glossator ingest hotpot hotpotqa:300`
 (up to 2000). The rows are downloaded from the Hugging Face datasets-server and cached under
-`GLOSSA_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
+`GLOSSATOR_DATA_DIR` (default `data/`, git-ignored); if the download fails, save the JSONL at the
 path the error message shows.
 
 To write evaluation questions for a legal corpus, let the LLM draft candidates and review
 each one by hand (the draft is a starting point, not ground truth):
-`glossa eval draft gdpr --n 30 --seed 0 --out draft.jsonl`. Each JSONL line is an item with
+`glossator eval draft gdpr --n 30 --seed 0 --out draft.jsonl`. Each JSONL line is an item with
 `id`, `corpus_id`, `question`, `reference_answer`, `gold_section_keys` (e.g. `["art-6"]`;
 a gold key also matches its paragraphs and points) and `tags`. About half the drafts need
 two articles linked by a cross-reference.
@@ -60,7 +60,7 @@ Cross-reference extraction and chunk headings ("Considerando", "paragrafo") curr
 support Italian EUR-Lex texts only, so use `--lang it`. Ask questions in the corpus
 language: BM25 uses the corpus language's stemmer.
 
-After any interruption (a crash or Ctrl-C), run `glossa ingest --recover-only` before
+After any interruption (a crash or Ctrl-C), run `glossator ingest --recover-only` before
 starting new ingests: it finishes the workflows left pending and exits non-zero if any of
 them failed.
 
@@ -81,7 +81,7 @@ tokens the run may spend. When either budget runs out the agent is made to answe
 it has, and the result says `note: budget exhausted, the answer may be incomplete`.
 
 ```bash
-uv run glossa ask aiact "Un sistema di identificazione biometrica remota è ad alto rischio? \
+uv run glossator ask aiact "Un sistema di identificazione biometrica remota è ad alto rischio? \
 Quali obblighi ha il fornitore?" --strategy agentic
 ```
 
@@ -91,7 +91,7 @@ obligations. The agentic strategy needs a chat model with tool calling.
 
 ## Auto strategy
 
-`auto`, the default of `glossa ask`, the MCP `ask` tool and `POST /ask`, spends the agent only
+`auto`, the default of `glossator ask`, the MCP `ask` tool and `POST /ask`, spends the agent only
 on the questions that need it. It runs the hybrid search, then a router looks at what the
 search found and decides:
 
@@ -137,14 +137,14 @@ A router call has its own timeout, `ROUTER_TIMEOUT_S` (default 30 s), and no ret
 a failure only sends the question to the agent; chat and embedding calls wait up to
 `LLM_TIMEOUT_S` (default 180 s) per attempt.
 
-The decision is part of the run: `glossa ask` prints `route: agent — <reason>` before the
+The decision is part of the run: `glossator ask` prints `route: agent — <reason>` before the
 answer, `--json`, MCP and HTTP results carry a `route` object (`route`, `reason`, `p_agent`,
-`usage`, `latency_ms`), and `glossa runs show` lists the `route_signals_step` and `route_step`
+`usage`, `latency_ms`), and `glossator runs show` lists the `route_signals_step` and `route_step`
 steps. The router's tokens and call count are part of the run's usage.
 
 ## Contextual retrieval
 
-`glossa ingest <corpus> <source> --profile contextual` indexes each chunk together with a
+`glossator ingest <corpus> <source> --profile contextual` indexes each chunk together with a
 short LLM-written context (1-2 sentences, in the corpus language) that situates it in its
 document: the model sees the chunk plus the text of its top-level section (article, recital,
 annex), capped at 2000 tokens. The context feeds both the BM25 field and the embedding.
@@ -153,7 +153,7 @@ The cost is one LLM call per chunk, run `CONTEXT_CONCURRENCY` at a time. Generat
 durable and resumable: each context is saved as soon as it arrives, and a restarted ingestion
 only generates the missing ones. Token costs are printed by `ingest` and stored per profile.
 Both profiles can coexist on the same documents; compare them on your own questions with
-`glossa eval`. Ask against the contextual index with `glossa ask <corpus> "..." --profile
+`glossator eval`. Ask against the contextual index with `glossator ask <corpus> "..." --profile
 contextual` (or `profile` in the MCP `ask` tool); it combines with every strategy and needs
 a corpus ingested with that profile.
 
@@ -173,13 +173,13 @@ as `rerank` in the timings; an empty retrieval skips it.
 
 ## Evaluation
 
-`glossa eval run DATASET` asks every question of a dataset with each strategy and index
+`glossator eval run DATASET` asks every question of a dataset with each strategy and index
 profile, and scores each answer. `DATASET` is `hotpotqa:<n>` (a benchmark: needs `--corpus`,
 the corpus the same `hotpotqa:<n>` was ingested into) or `file:<path>` (a JSONL of reviewed
-items, see `glossa eval draft`; `--corpus` keeps only that corpus's items).
+items, see `glossator eval draft`; `--corpus` keeps only that corpus's items).
 
 ```bash
-uv run glossa eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
+uv run glossator eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   --strategy agentic --profile plain --profile contextual --name eu-law-1
 ```
 
@@ -189,7 +189,7 @@ uv run glossa eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   for tuning that does not overlap an eval of `hotpotqa:100`).
 - Before anything runs, the dataset is checked against the corpora (gold sections exist,
   each corpus has chunks for each profile) and every ask it implies is validated.
-- Each question × strategy × profile is an ordinary `ask` run (see `glossa runs`), with the
+- Each question × strategy × profile is an ordinary `ask` run (see `glossator runs`), with the
   id `<eval>:<question>:<strategy>:<profile>`, started on the `eval` queue:
   `EVAL_CONCURRENCY` runs at a time (default 2) and at most `EVAL_RATE_LIMIT` runs started
   per minute (default: no limit).
@@ -200,15 +200,15 @@ uv run glossa eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   recorded with its error and the eval goes on; a run whose judge call fails keeps its other
   scores and is counted as `unjudged` in the final line.
 
-The eval itself is a durable workflow: after a crash, `glossa runs recover` resumes it, and
+The eval itself is a durable workflow: after a crash, `glossator runs recover` resumes it, and
 completed runs and model calls are not repeated. `--name` defaults to the dataset name plus
 a timestamp; running the same `--name` again reports the finished eval instead of rerunning
 it (a different configuration or different questions under the same name is an error).
 Failed runs are recorded permanently under that name: running it again returns the same
-failures, so use a new `--name` to retry. An unfinished eval started by another glossa
+failures, so use a new `--name` to retry. An unfinished eval started by another glossator
 version cannot be resumed (use a new `--name`).
 
-While `glossa eval run` is running (it can take hours), do not run any other command that
+While `glossator eval run` is running (it can take hours), do not run any other command that
 launches DBOS (`ask`, `ingest`, `mcp`, `serve`, `runs recover`) against the same database:
 it would take over the eval's in-flight runs and repeat model calls.
 
@@ -216,11 +216,11 @@ Prepare the corpora first, with the profiles you want to compare (`contextual` c
 model call per passage or chunk, so use a smaller `n` for HotpotQA):
 
 ```bash
-glossa corpus create hotpot --name HotpotQA --lang en
-glossa ingest hotpot hotpotqa:300 --profile plain
-glossa ingest hotpot hotpotqa:300 --profile contextual
-glossa ingest gdpr <source> --profile contextual     # likewise for aiact
-glossa eval run hotpotqa:300 --corpus hotpot --profile plain --profile contextual
+glossator corpus create hotpot --name HotpotQA --lang en
+glossator ingest hotpot hotpotqa:300 --profile plain
+glossator ingest hotpot hotpotqa:300 --profile contextual
+glossator ingest gdpr <source> --profile contextual     # likewise for aiact
+glossator eval run hotpotqa:300 --corpus hotpot --profile plain --profile contextual
 ```
 
 For HotpotQA the asks use `answer_format="short"`, so exact match and F1 against the
@@ -231,8 +231,8 @@ about one second to apply after launch.
 ### Reports
 
 ```bash
-glossa eval list                                   # created, id, dataset, rows
-glossa eval report [EVAL_ID]... [--price-in USD --price-out USD] [--out report.md]
+glossator eval list                                   # created, id, dataset, rows
+glossator eval report [EVAL_ID]... [--price-in USD --price-out USD] [--out report.md]
 ```
 
 Without ids, the latest eval is reported; several ids are merged into one table. The first
@@ -299,7 +299,7 @@ of 100 HotpotQA ones to the agent, against 9–13 and 23 at 0.5); and then the d
 threshold 0.4. That one was picked by replaying the stored P(agent) of the 0.5 runs at other
 thresholds, pairing each question that would change route with its `hybrid` or `agentic`
 run, and only then measured in the `s1c` evals: it is fitted to these questions, and eu-law
-has no other reviewed questions to check it on. `glossa eval report eu-law-2 eu-law-2-s1b
+has no other reviewed questions to check it on. `glossator eval report eu-law-2 eu-law-2-s1b
 eu-law-2-s1c` (and the same for `hotpot-2`) prints these tables, with `auto` split by router.
 
 `eu-law-2` (the 50 reviewed questions, both profiles; 700 runs, 1 failed on an embedding
@@ -464,7 +464,7 @@ the embedding tokens from 138499 to 198246.
 
 ## Tracing
 
-glossa emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
+glossator emits OpenTelemetry spans that follow the GenAI semantic conventions (`chat`,
 `embeddings`, `execute_tool`, plus `rerank`), nested under DBOS's own workflow and step
 spans. Spans carry model names, token counts and tool names, never prompt or answer text. DBOS's own step and workflow spans, however, carry the text of an
 error as their ERROR status, and an invalid-model-output error includes up to 200
@@ -475,30 +475,30 @@ separately (it is not part of `docker-compose.yml`, which only runs Postgres):
 ```bash
 docker run --rm -p 16686:16686 -p 4318:4318 jaegertracing/all-in-one
 # in .env: OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-glossa ask gdpr "..." --strategy agentic   # then open http://localhost:16686
+glossator ask gdpr "..." --strategy agentic   # then open http://localhost:16686
 ```
 
 ## Inspecting runs
 
 ```bash
-uv run glossa runs list [--limit 20] [--json]   # recent runs: time, status, strategy, tokens, id
-uv run glossa runs show <run_id> [--json]       # question, numbered steps, then the result
-uv run glossa runs recover                      # finish runs left pending by a crash
+uv run glossator runs list [--limit 20] [--json]   # recent runs: time, status, strategy, tokens, id
+uv run glossator runs show <run_id> [--json]       # question, numbered steps, then the result
+uv run glossator runs recover                      # finish runs left pending by a crash
 ```
 
 `runs list` and `runs show` only read the DBOS tables; they never resume anything, so a run
-left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `glossa runs recover`
-(the same as `glossa ingest --recover-only`): the run resumes from its last completed step,
+left `PENDING` by a crash shows as such. After a crash (or Ctrl-C) run `glossator runs recover`
+(the same as `glossator ingest --recover-only`): the run resumes from its last completed step,
 and model calls and tool calls already checkpointed are not repeated. Runs left pending by a
-different glossa version (changed workflow or agent code, or another DBOS release) are not
+different glossator version (changed workflow or agent code, or another DBOS release) are not
 recovered automatically.
 
 ## MCP server
 
-`glossa mcp` serves glossa to MCP clients over stdio. To use it from Claude Code:
+`glossator mcp` serves glossator to MCP clients over stdio. To use it from Claude Code:
 
 ```bash
-claude mcp add glossa -- uv --directory /path/to/glossa run glossa mcp
+claude mcp add glossator -- uv --directory /path/to/glossator run glossator mcp
 ```
 
 Tools:
@@ -511,18 +511,18 @@ Tools:
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.
-While `glossa mcp` is running, do not run `glossa ask`, `glossa ingest` or `glossa runs recover`
+While `glossator mcp` is running, do not run `glossator ask`, `glossator ingest` or `glossator runs recover`
 from other terminals: they launch DBOS and take over in-flight runs, repeating model
-calls. `glossa runs list|show`, `db init` and `corpus create` are safe.
+calls. `glossator runs list|show`, `db init` and `corpus create` are safe.
 
 ## HTTP API
 
-`glossa serve` starts the HTTP API on `127.0.0.1:8000` (`--host`, `--port`). There is no
+`glossator serve` starts the HTTP API on `127.0.0.1:8000` (`--host`, `--port`). There is no
 authentication, so keep it on localhost. `POST /ask` returns a run id immediately; poll the run
 or stream its steps.
 
 ```bash
-uv run glossa serve
+uv run glossator serve
 
 curl -s -X POST localhost:8000/ask -H 'content-type: application/json' \
   -d '{"question": "Quando serve il consenso?", "corpus_id": "gdpr"}'   # strategy: auto
@@ -537,30 +537,30 @@ curl -s 'localhost:8000/runs?exclude_eval=true'  # recent runs without the eval 
 ```
 
 The web UI is served under `/ui/` (`/` redirects there). It is built from `web/`
-(`npm ci && npm run build`) into `web/dist`; set `GLOSSA_WEB_DIR` to serve another build.
+(`npm ci && npm run build`) into `web/dist`; set `GLOSSATOR_WEB_DIR` to serve another build.
 Without a build `/ui/` answers 503.
 
 The event stream emits one `step` event per completed step, then a `done` event with the full
 run, then closes. On a finished run it replays all steps and `done` at once. An unknown corpus
 or run is a 404 with `{"detail": "..."}`; an invalid body is a 422.
 
-While `glossa serve` is running, do not run `glossa ask`, `glossa ingest` or `glossa runs recover`
+While `glossator serve` is running, do not run `glossator ask`, `glossator ingest` or `glossator runs recover`
 from other terminals: they launch DBOS and take over in-flight runs, repeating model
-calls. `glossa runs list|show`, `db init` and `corpus create` are safe.
+calls. `glossator runs list|show`, `db init` and `corpus create` are safe.
 
 ## Web UI
 
-A single-page UI (React and TypeScript, in `web/`) served by `glossa serve` under `/ui/`. It
+A single-page UI (React and TypeScript, in `web/`) served by `glossator serve` under `/ui/`. It
 talks to the [HTTP API](#http-api) and has the same constraints: no authentication, so keep it
-on localhost, and do not run `glossa ask`, `glossa ingest` or `glossa runs recover` from other
+on localhost, and do not run `glossator ask`, `glossator ingest` or `glossator runs recover` from other
 terminals while `serve` is running.
 
 ```bash
 cd web && npm ci && npm run build   # builds into web/dist
-cd .. && uv run glossa serve        # then open http://127.0.0.1:8000/ui/
+cd .. && uv run glossator serve        # then open http://127.0.0.1:8000/ui/
 ```
 
-Set `GLOSSA_WEB_DIR` to serve another build directory. Without a build `/ui/` answers 503.
+Set `GLOSSATOR_WEB_DIR` to serve another build directory. Without a build `/ui/` answers 503.
 
 The UI shows:
 
@@ -572,7 +572,7 @@ The UI shows:
 - the run history, with a toggle to show the eval queue's runs;
 - "Rerun with" another strategy, and a side-by-side comparison of the two runs.
 
-For development, run `glossa serve` in one terminal and the Vite dev server in another. Vite
+For development, run `glossator serve` in one terminal and the Vite dev server in another. Vite
 proxies `/ask`, `/runs`, `/corpora` and `/chunks` to `127.0.0.1:8000`:
 
 ```bash
@@ -588,13 +588,13 @@ See `.env.example`; every variable is documented there.
   output. The embedding endpoint must return vectors of exactly `EMBED_DIM` dimensions.
   `EMBED_DIM` is fixed when the schema is created; a mismatch is an error, not a migration.
 - API keys may be empty for local endpoints such as Ollama.
-- Run one glossa process per database at a time. DBOS identifies the executor by a shared id,
+- Run one glossator process per database at a time. DBOS identifies the executor by a shared id,
   so a second concurrent process can re-run the first one's in-flight workflows.
 
 ## Layout
 
 ```
-src/glossa/
+src/glossator/
   cli.py          Typer CLI (db, corpus, ingest, ask, runs, eval, mcp, serve)
   telemetry.py    OpenTelemetry setup and GenAI spans
   mcp_server.py   MCP server (ask, search, list_corpora tools)
@@ -634,5 +634,5 @@ CI uses fakes only: no credentials and no calls to inference endpoints.
 
 ## License
 
-glossa's code is MIT licensed. The `paradedb/paradedb` image used for the database ships
-`pg_search`, which is AGPL licensed; it runs as a separate service and is not part of glossa.
+glossator's code is MIT licensed. The `paradedb/paradedb` image used for the database ships
+`pg_search`, which is AGPL licensed; it runs as a separate service and is not part of glossator.

@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from glossa.domain import Corpus
-from glossa.sources.hotpotqa import cache_path
-from glossa.store.repository import upsert_corpus
-from glossa.workflows.agentic import capabilities_step
-from glossa.workflows.ingest import ingest_corpus_wf
+from glossator.domain import Corpus
+from glossator.sources.hotpotqa import cache_path
+from glossator.store.repository import upsert_corpus
+from glossator.workflows.agentic import capabilities_step
+from glossator.workflows.ingest import ingest_corpus_wf
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "hotpotqa" / "rows.jsonl"
 
@@ -28,9 +28,9 @@ def test_hotpotqa_ingest_from_cache(dbos_runtime, conn, data_dir, httpx_mock):
 
 
 def test_hotpotqa_benchmark_end_to_end(dbos_runtime, conn, data_dir):
-    from glossa.eval.datasets import load_dataset, validate_dataset
-    from glossa.eval.store import load_results
-    from glossa.eval.workflow import EvalConfig, EvalSummary, eval_wf
+    from glossator.eval.datasets import load_dataset, validate_dataset
+    from glossator.eval.store import load_results
+    from glossator.eval.workflow import EvalConfig, EvalSummary, eval_wf
 
     target = cache_path(data_dir, 3)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -59,15 +59,15 @@ def test_hotpotqa_benchmark_end_to_end(dbos_runtime, conn, data_dir):
 
 def test_route_signals_on_a_corpus_without_references(dbos_runtime, conn, data_dir):
     """Review Focus 1: passages with no cross-references give no uncovered ones, no error."""
-    from glossa.workflows.ask import route_signals_step
+    from glossator.workflows.ask import route_signals_step
 
     target = cache_path(data_dir, 3)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(FIXTURE, target)
     upsert_corpus(conn, Corpus(id="hotpot-sig", name="HotpotQA", language="en"))
     ingest_corpus_wf("hotpot-sig", ["hotpotqa:3"])
-    from glossa.store.repository import chunks_by_ids
-    from glossa.strategies.base import ScoredChunk
+    from glossator.store.repository import chunks_by_ids
+    from glossator.strategies.base import ScoredChunk
 
     ids = [
         str(r[0])

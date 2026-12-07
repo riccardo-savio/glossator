@@ -7,9 +7,9 @@ import sys
 from collections import Counter
 from uuid import UUID
 
-from glossa.config import get_settings
-from glossa.db.connection import connect
-from glossa.runs import get_run, open_client
+from glossator.config import get_settings
+from glossator.db.connection import connect
+from glossator.runs import get_run, open_client
 
 
 def classify(conn, raw: str, seen: set[str]) -> str:

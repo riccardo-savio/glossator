@@ -18,7 +18,7 @@ export function Shell() {
       <div className="shell">
         <aside className="sidebar">
           <header className="brand">
-            <Link to="/">glossa</Link>
+            <Link to="/">glossator</Link>
             <Link to="/" className="new-question">
               New question
             </Link>

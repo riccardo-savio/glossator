@@ -1,5 +1,5 @@
-from glossa.domain import Chunk, ScoredChunk, chunk_id, document_id, section_id
-from glossa.store.search import rrf_fuse
+from glossator.domain import Chunk, ScoredChunk, chunk_id, document_id, section_id
+from glossator.store.search import rrf_fuse
 
 DOC = document_id("c", "s")
 

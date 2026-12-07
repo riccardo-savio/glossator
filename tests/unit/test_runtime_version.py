@@ -1,6 +1,6 @@
 import importlib.metadata
 
-from glossa.workflows.runtime import application_version, hash_sources, version_inputs
+from glossator.workflows.runtime import application_version, hash_sources, version_inputs
 
 
 def test_hash_is_deterministic_and_order_independent():
@@ -22,16 +22,16 @@ def test_application_version_is_stable():
 def test_version_covers_dbos_release_and_replay_modules():
     inputs = version_inputs()
     assert inputs["dbos"] == importlib.metadata.version("dbos")
-    assert inputs["app"] == "glossa"
+    assert inputs["app"] == "glossator"
     assert {
-        "glossa.workflows.agentic",
-        "glossa.inference.base",
-        "glossa.domain",
-        "glossa.eval.workflow",
+        "glossator.workflows.agentic",
+        "glossator.inference.base",
+        "glossator.domain",
+        "glossator.eval.workflow",
     } <= inputs.keys()
 
 
 def test_version_covers_modules_run_in_workflow_bodies():
-    from glossa.workflows.runtime import VERSIONED_MODULES
+    from glossator.workflows.runtime import VERSIONED_MODULES
 
-    assert {"glossa.strategies.base", "glossa.contextual"} <= set(VERSIONED_MODULES)
+    assert {"glossator.strategies.base", "glossator.contextual"} <= set(VERSIONED_MODULES)

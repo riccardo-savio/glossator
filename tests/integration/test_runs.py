@@ -5,14 +5,14 @@ import pytest
 from dbos import DBOS, SetWorkflowID
 from tests.fakes import calls
 
-from glossa.domain import Corpus
-from glossa.errors import NotFoundError
-from glossa.runs import follow_run, get_run, list_runs, open_client
-from glossa.store.repository import upsert_corpus
-from glossa.strategies.base import AskRequest
-from glossa.workflows.ask import ask_wf
-from glossa.workflows.ingest import ingest_document_wf
-from glossa.workflows.runtime import eval_queue
+from glossator.domain import Corpus
+from glossator.errors import NotFoundError
+from glossator.runs import follow_run, get_run, list_runs, open_client
+from glossator.store.repository import upsert_corpus
+from glossator.strategies.base import AskRequest
+from glossator.workflows.ask import ask_wf
+from glossator.workflows.ingest import ingest_document_wf
+from glossator.workflows.runtime import eval_queue
 
 pytestmark = pytest.mark.integration
 

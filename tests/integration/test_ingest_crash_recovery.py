@@ -1,6 +1,6 @@
 """A process killed mid-ingestion is resumed by the next one from its last completed step.
 
-Both runs are real ``glossa`` subprocesses on a database of their own: the in-process
+Both runs are real ``glossator`` subprocesses on a database of their own: the in-process
 ``dbos_runtime`` (another DBOS executor named "local", same application version) never
 sees these workflows, so it cannot race to recover them.
 """
@@ -11,11 +11,11 @@ import time
 import psycopg
 import pytest
 from tests.fakes import fake_env
-from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, glossa
+from tests.helpers import GDPR_FILE_SOURCE, REPO_ROOT, glossator
 
-from glossa.db.migrate import migrate
-from glossa.domain import Corpus
-from glossa.store.repository import upsert_corpus
+from glossator.db.migrate import migrate
+from glossator.domain import Corpus
+from glossator.store.repository import upsert_corpus
 
 pytestmark = pytest.mark.integration
 
@@ -39,18 +39,18 @@ def test_resume_after_crash_does_not_redo_parse(make_database, tmp_path):
     env = {
         **os.environ,
         **fake_env(url),
-        "GLOSSA_EMBEDDER_FACTORY": "tests.fakes:crashing_embedder_factory",
-        "GLOSSA_TEST_CRASH_FLAG": str(flag),
+        "GLOSSATOR_EMBEDDER_FACTORY": "tests.fakes:crashing_embedder_factory",
+        "GLOSSATOR_TEST_CRASH_FLAG": str(flag),
         "PYTHONPATH": str(REPO_ROOT),  # `tests.fakes` importable outside pytest
     }
 
-    p = glossa("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
+    p = glossator("ingest", "gdpr", GDPR_FILE_SOURCE, env=env)
     assert p.returncode == 1, p.stdout + p.stderr
     assert not flag.exists()  # crashed inside the first embed call
     restarted_at_ms = time.time() * 1000
 
     # restarting DBOS recovers the pending workflow
-    p2 = glossa("ingest", "--recover-only", env=env)
+    p2 = glossator("ingest", "--recover-only", env=env)
     assert p2.returncode == 0, p2.stdout + p2.stderr
 
     with psycopg.connect(url) as c:

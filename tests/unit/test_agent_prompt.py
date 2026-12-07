@@ -1,6 +1,6 @@
-from glossa.agent.prompt import NUDGE, build_agent_messages
-from glossa.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, build_messages
-from glossa.domain import Corpus
+from glossator.agent.prompt import NUDGE, build_agent_messages
+from glossator.answer import CITATIONS_ONLY_IN_FIELD, SHORT_ANSWER_NOTE, build_messages
+from glossator.domain import Corpus
 
 CORPUS = Corpus(id="gdpr", name="GDPR", language="it")
 
@@ -45,7 +45,7 @@ def test_agent_prompt_is_domain_neutral_and_short_aware():
 def _seed():
     import uuid
 
-    from glossa.domain import Chunk, ScoredChunk
+    from glossator.domain import Chunk, ScoredChunk
 
     chunk = Chunk(
         id=uuid.uuid5(uuid.NAMESPACE_URL, "seed"),
@@ -61,7 +61,7 @@ def _seed():
 
 
 def test_seed_blocks_in_user_message():
-    from glossa.agent.tools import format_chunk_block
+    from glossator.agent.tools import format_chunk_block
 
     seed = _seed()
     msgs = build_agent_messages("Quando?", CORPUS, ["search", "answer"], 8, seed=seed)
@@ -79,7 +79,7 @@ def test_unseeded_prompt_unchanged():
 
 
 def test_seed_blocks_are_short_excerpts():
-    from glossa.agent.prompt import SEED_EXCERPT_CHARS
+    from glossator.agent.prompt import SEED_EXCERPT_CHARS
 
     [seed] = _seed()
     long = seed.model_copy(update={"chunk": seed.chunk.model_copy(update={"text": "x" * 5000})})

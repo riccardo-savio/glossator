@@ -1,12 +1,12 @@
 import psycopg
 import pytest
 
-from glossa.chunking import chunk_sections
-from glossa.domain import Corpus, SectionRef, document_id
-from glossa.errors import NotFoundError
-from glossa.inference.base import Usage
-from glossa.parsing.references import extract_refs
-from glossa.store.repository import (
+from glossator.chunking import chunk_sections
+from glossator.domain import Corpus, SectionRef, document_id
+from glossator.errors import NotFoundError
+from glossator.inference.base import Usage
+from glossator.parsing.references import extract_refs
+from glossator.store.repository import (
     add_index_cost,
     chunks_missing_embedding,
     corpus_index_costs,

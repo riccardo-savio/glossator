@@ -1,4 +1,4 @@
-// Mirrors the Pydantic models of the glossa HTTP API (src/glossa/http_api.py, runs.py,
+// Mirrors the Pydantic models of the glossator HTTP API (src/glossator/http_api.py, runs.py,
 // answer.py, routing.py, strategies/base.py, inference/base.py).
 
 export type Strategy = "dense" | "hybrid" | "hybrid+rerank" | "agentic" | "auto";
@@ -100,7 +100,7 @@ export interface ChunkOut {
   context: string | null;
 }
 
-// mirrors TERMINAL in src/glossa/runs.py
+// mirrors TERMINAL in src/glossator/runs.py
 export const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
   "SUCCESS",
   "ERROR",

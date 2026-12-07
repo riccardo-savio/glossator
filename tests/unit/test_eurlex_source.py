@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from glossa import sources
-from glossa.errors import SourceError
-from glossa.sources.eurlex import fetch_source
+from glossator import sources
+from glossator.errors import SourceError
+from glossator.sources.eurlex import fetch_source
 
 ARTICLE_HTML = (
     '<html><body><div class="eli-subdivision" id="art_1">'
@@ -31,7 +31,7 @@ def test_fetch_eurlex_url_and_user_agent(httpx_mock):
     assert str(request.url) == (
         "https://eur-lex.europa.eu/legal-content/IT/TXT/HTML/?uri=CELEX:32016R0679"
     )
-    assert request.headers["user-agent"].startswith("glossa/")
+    assert request.headers["user-agent"].startswith("glossator/")
 
 
 def test_fetch_english_language(httpx_mock):

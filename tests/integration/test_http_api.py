@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from tests.fakes import calls
 from tests.helpers import wait_terminal
 
-from glossa.http_api import create_app
+from glossator.http_api import create_app
 
 pytestmark = pytest.mark.integration
 
@@ -135,7 +135,7 @@ def test_runs_exclude_eval_param(client):
 def web_client(dbos_runtime, tmp_path):
     build = tmp_path / "dist"
     (build / "assets").mkdir(parents=True)
-    (build / "index.html").write_text("<!doctype html><title>glossa</title>")
+    (build / "index.html").write_text("<!doctype html><title>glossator</title>")
     (build / "assets" / "app.js").write_text("console.log(1)")
     (tmp_path / "secret.txt").write_text("TOP-SECRET")
     settings = dbos_runtime.model_copy(update={"web_dir": build})
@@ -150,9 +150,9 @@ def test_root_and_ui_redirect_to_trailing_slash(web_client):
 
 
 def test_ui_serves_index_assets_and_spa_routes(web_client):
-    assert "<title>glossa" in web_client.get("/ui/").text
+    assert "<title>glossator" in web_client.get("/ui/").text
     assert web_client.get("/ui/assets/app.js").text == "console.log(1)"
-    assert "<title>glossa" in web_client.get("/ui/runs/abc:q1:auto:plain").text
+    assert "<title>glossator" in web_client.get("/ui/runs/abc:q1:auto:plain").text
 
 
 def test_ui_index_is_not_cached_and_missing_assets_are_404(web_client):
@@ -175,7 +175,7 @@ def test_ui_never_serves_files_outside_the_build(web_client):
 
 
 def test_ui_file_helper_rejects_traversal(tmp_path):
-    from glossa.http_api import _ui_file
+    from glossator.http_api import _ui_file
 
     build = tmp_path / "dist"
     build.mkdir()
@@ -189,7 +189,7 @@ def test_ui_file_helper_rejects_traversal(tmp_path):
 
 def test_ui_null_byte_path_falls_back_to_index(web_client):
     r = web_client.get("/ui/%00")
-    assert r.status_code == 200 and "<title>glossa" in r.text
+    assert r.status_code == 200 and "<title>glossator" in r.text
 
 
 def test_api_routes_unchanged_next_to_ui(web_client):

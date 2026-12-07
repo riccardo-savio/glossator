@@ -1,4 +1,4 @@
-"""End-to-end smoke test: the real ``glossa`` entry point as a subprocess, on a database of its own.
+"""End-to-end smoke test: the real ``glossator`` entry point as a subprocess, on its own database.
 
 A subprocess keeps the CLI's DBOS singleton apart from the session ``dbos_runtime``.
 """
@@ -32,7 +32,7 @@ def run(args, env, check=True):
     # real `.env` in the repo root must not leak into these tests.
     with tempfile.TemporaryDirectory() as empty_cwd:
         r = subprocess.run(
-            ["uv", "run", "--project", str(REPO_ROOT), "--no-sync", "glossa", *args],
+            ["uv", "run", "--project", str(REPO_ROOT), "--no-sync", "glossator", *args],
             cwd=empty_cwd,
             env=env,
             capture_output=True,
@@ -98,11 +98,11 @@ def test_cli_unknown_corpus_is_clean_error(cli_env):
 
 def test_cli_ask_before_db_init_is_clean_error(cli_env):
     r = run(["ask", "gdpr", "x"], cli_env, check=False)
-    assert r.returncode == 2 and "glossa db init" in r.stderr and "Traceback" not in r.stderr
+    assert r.returncode == 2 and "glossator db init" in r.stderr and "Traceback" not in r.stderr
 
 
 def test_cli_unreachable_database_is_clean_error(cli_env):
-    env = {**cli_env, "DATABASE_URL": "postgresql://glossa:glossa@127.0.0.1:1/glossa"}
+    env = {**cli_env, "DATABASE_URL": "postgresql://glossator:glossator@127.0.0.1:1/glossator"}
     r = run(["db", "init"], env, check=False)
     assert r.returncode == 1 and r.stderr.strip() and "Traceback" not in r.stderr
 
@@ -114,7 +114,7 @@ def test_cli_recover_only_with_nothing_pending(cli_env):
 
 
 def test_cli_embedding_endpoint_error_is_clean(cli_env):
-    env = {**cli_env, "GLOSSA_EMBEDDER_FACTORY": "tests.fakes:unauthorized_embedder_factory"}
+    env = {**cli_env, "GLOSSATOR_EMBEDDER_FACTORY": "tests.fakes:unauthorized_embedder_factory"}
     run(["db", "init"], env)
     run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], env)
     r = run(["ingest", "gdpr", GDPR_FILE_SOURCE], env, check=False)

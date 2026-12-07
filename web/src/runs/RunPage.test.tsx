@@ -157,7 +157,7 @@ describe("RunPage", () => {
     await act(() => vi.advanceTimersByTimeAsync(STALE_MS + 1000));
     expect(
       main().getByText(
-        'No progress for 3 min. If the glossa process stopped, restarting "glossa serve" resumes the run.',
+        'No progress for 3 min. If the glossator process stopped, restarting "glossator serve" resumes the run.',
       ),
     ).toBeTruthy();
     expect(main().queryByText(/^Running…/)).toBeNull();

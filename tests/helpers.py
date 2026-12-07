@@ -1,4 +1,4 @@
-"""Helpers shared by the tests that drive real ``glossa`` subprocesses."""
+"""Helpers shared by the tests that drive real ``glossator`` subprocesses."""
 
 import subprocess
 import time
@@ -9,10 +9,10 @@ GDPR_FILE_SOURCE = f"file:{REPO_ROOT / 'tests' / 'fixtures' / 'eurlex' / 'gdpr_e
 GDPR_ITEMS = REPO_ROOT / "tests" / "fixtures" / "eval" / "gdpr_items.jsonl"
 
 
-def glossa(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
-    """Run the ``glossa`` CLI in a subprocess from the repository root."""
+def glossator(*args: str, env: dict[str, str]) -> subprocess.CompletedProcess:
+    """Run the ``glossator`` CLI in a subprocess from the repository root."""
     return subprocess.run(
-        ["uv", "run", "--no-sync", "glossa", *args],
+        ["uv", "run", "--no-sync", "glossator", *args],
         cwd=REPO_ROOT,
         env=env,
         capture_output=True,

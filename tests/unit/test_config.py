@@ -1,11 +1,11 @@
 import pytest
 from pydantic import ValidationError
 
-from glossa.config import Settings
+from glossator.config import Settings
 
 
 def test_settings_read_env(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossa")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossator")
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("LLM_MODEL", "m")
     monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
@@ -17,14 +17,14 @@ def test_settings_read_env(monkeypatch):
 
 
 def test_settings_factory_overrides(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossa")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossator")
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("LLM_MODEL", "m")
     monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
     monkeypatch.setenv("EMBED_MODEL", "e")
     monkeypatch.setenv("EMBED_DIM", "8")
-    monkeypatch.setenv("GLOSSA_CHAT_FACTORY", "pkg.mod:make_chat")
-    monkeypatch.setenv("GLOSSA_EMBEDDER_FACTORY", "pkg.mod:make_emb")
+    monkeypatch.setenv("GLOSSATOR_CHAT_FACTORY", "pkg.mod:make_chat")
+    monkeypatch.setenv("GLOSSATOR_EMBEDDER_FACTORY", "pkg.mod:make_emb")
     s = Settings(_env_file=None)
     assert s.chat_factory == "pkg.mod:make_chat"
     assert s.embedder_factory == "pkg.mod:make_emb"
@@ -38,7 +38,7 @@ def test_settings_missing_embed_dim_fails(monkeypatch):
 
 @pytest.mark.parametrize("name", ["CONTEXT_CONCURRENCY", "EVAL_CONCURRENCY", "EVAL_RATE_LIMIT"])
 def test_settings_reject_zero_concurrency_and_rate_limit(monkeypatch, name):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossa")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossator")
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("LLM_MODEL", "m")
     monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
@@ -50,7 +50,7 @@ def test_settings_reject_zero_concurrency_and_rate_limit(monkeypatch, name):
 
 
 def _base_env(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossa")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/glossator")
     monkeypatch.setenv("LLM_BASE_URL", "http://llm/v1")
     monkeypatch.setenv("LLM_MODEL", "m")
     monkeypatch.setenv("EMBED_BASE_URL", "http://emb/v1")
@@ -63,7 +63,7 @@ def _base_env(monkeypatch):
         "ROUTER_API_KEY",
         "ROUTER_EXTRA_BODY",
         "ROUTER_AGENT_THRESHOLD",
-        "GLOSSA_ROUTER_FACTORY",
+        "GLOSSATOR_ROUTER_FACTORY",
     ):
         monkeypatch.delenv(name, raising=False)
 
@@ -81,7 +81,7 @@ def test_router_settings_read_env(monkeypatch):
     monkeypatch.setenv("ROUTER_PROVIDER", "systemone")
     monkeypatch.setenv("ROUTER_EXTRA_BODY", '{"a": 1}')
     monkeypatch.setenv("ROUTER_AGENT_THRESHOLD", "0.3")
-    monkeypatch.setenv("GLOSSA_ROUTER_FACTORY", "pkg.mod:make_router")
+    monkeypatch.setenv("GLOSSATOR_ROUTER_FACTORY", "pkg.mod:make_router")
     s = Settings(_env_file=None)
     assert s.router_provider == "systemone" and s.router_extra_body == {"a": 1}
     assert s.router_agent_threshold == 0.3 and s.router_factory == "pkg.mod:make_router"

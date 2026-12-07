@@ -1,6 +1,6 @@
 import pytest
 
-from glossa.eval.metrics import (
+from glossator.eval.metrics import (
     citation_validity,
     dbos_overhead_ms,
     exact_match,

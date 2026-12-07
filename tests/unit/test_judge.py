@@ -1,9 +1,9 @@
 from tests.fakes import CitingChat, ScriptedChat
 
-from glossa.config import Settings
-from glossa.eval.datasets import EvalItem
-from glossa.eval.judge import JudgeVerdict, get_judge_model, judge_answer
-from glossa.inference.openai_compat import OpenAIChat
+from glossator.config import Settings
+from glossator.eval.datasets import EvalItem
+from glossator.eval.judge import JudgeVerdict, get_judge_model, judge_answer
+from glossator.inference.openai_compat import OpenAIChat
 
 
 def item(reference: str = "art. 6") -> EvalItem:
@@ -51,7 +51,7 @@ def _settings(**kw) -> Settings:
 
 
 def test_get_judge_model_uses_factory_or_judge_model():
-    s = _settings(GLOSSA_CHAT_FACTORY="tests.fakes:fake_chat_factory")
+    s = _settings(GLOSSATOR_CHAT_FACTORY="tests.fakes:fake_chat_factory")
     assert isinstance(get_judge_model(s), CitingChat)
     chat = get_judge_model(_settings(eval_judge_model="judge-x"))
     assert isinstance(chat, OpenAIChat)

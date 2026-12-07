@@ -1,5 +1,5 @@
 [project]
-name = "glossa"
+name = "glossator"
 version = "0.1.0"
 description = "Durable agentic RAG engine on DBOS and ParadeDB Postgres"
 readme = "README.md"
@@ -25,14 +25,14 @@ dependencies = [
 ]
 
 [project.scripts]
-glossa = "glossa.cli:app"
+glossator = "glossator.cli:app"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/glossa"]
+packages = ["src/glossator"]
 
 [dependency-groups]
 dev = [

@@ -3,7 +3,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from glossa.domain import (
+from glossator.domain import (
     Chunk,
     Corpus,
     ParsedDocument,

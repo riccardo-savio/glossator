@@ -1,19 +1,19 @@
-"""``glossa eval run`` checks that must fail before any run exists, and the ``ask`` profile option.
+"""``glossator eval run`` checks that fail before any run exists, and the ``ask`` profile option.
 
-Real ``glossa`` subprocesses on a database of their own (see ``env_with_indexed_gdpr``).
+Real ``glossator`` subprocesses on a database of their own (see ``env_with_indexed_gdpr``).
 """
 
 import json
 
 import psycopg
 import pytest
-from tests.helpers import GDPR_ITEMS, glossa
+from tests.helpers import GDPR_ITEMS, glossator
 
 pytestmark = pytest.mark.integration
 
 
 def eval_run(env, *extra, items=GDPR_ITEMS):
-    return glossa("eval", "run", f"file:{items}", "--strategy", "dense", *extra, env=env)
+    return glossator("eval", "run", f"file:{items}", "--strategy", "dense", *extra, env=env)
 
 
 def test_eval_refuses_a_partly_indexed_profile(env_with_indexed_gdpr):
@@ -31,7 +31,7 @@ def test_eval_refuses_a_contextual_index_missing_contexts(env_with_indexed_gdpr)
     from tests.helpers import GDPR_FILE_SOURCE
 
     env = env_with_indexed_gdpr
-    ingest = glossa("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
+    ingest = glossator("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
     assert ingest.returncode == 0, ingest.stdout + ingest.stderr
     with psycopg.connect(env["DATABASE_URL"], autocommit=True) as c:
         c.execute(
@@ -68,31 +68,31 @@ def test_unfinished_eval_of_another_version_is_not_awaited(env_with_indexed_gdpr
     flag.touch()
     env = {
         **env_with_indexed_gdpr,
-        "GLOSSA_CHAT_FACTORY": "tests.fakes:crashing_chat_factory",
-        "GLOSSA_TEST_CHAT_LOG": str(log),
-        "GLOSSA_TEST_CRASH_FLAG": str(flag),
-        "GLOSSA_TEST_CRASH_AT": "1",
+        "GLOSSATOR_CHAT_FACTORY": "tests.fakes:crashing_chat_factory",
+        "GLOSSATOR_TEST_CHAT_LOG": str(log),
+        "GLOSSATOR_TEST_CRASH_FLAG": str(flag),
+        "GLOSSATOR_TEST_CRASH_AT": "1",
     }
     args = ("eval", "run", f"file:{GDPR_ITEMS}", "--strategy", "agentic", "--name", "old1")
-    crashed = glossa(*args, env=env)
+    crashed = glossator(*args, env=env)
     assert crashed.returncode == 1, crashed.stdout + crashed.stderr
     with psycopg.connect(env["DATABASE_URL"], autocommit=True) as c:
         c.execute(
             "UPDATE dbos.workflow_status SET application_version = 'older'"
             " WHERE workflow_uuid = 'old1'"
         )
-    p = glossa(*args, env=env)
+    p = glossator(*args, env=env)
     assert p.returncode == 2, p.stdout + p.stderr
-    assert "another glossa version" in p.stderr and "--name" in p.stderr
+    assert "another glossator version" in p.stderr and "--name" in p.stderr
 
 
 def test_ask_accepts_the_contextual_profile(env_with_indexed_gdpr):
     from tests.helpers import GDPR_FILE_SOURCE
 
     env = env_with_indexed_gdpr
-    ingest = glossa("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
+    ingest = glossator("ingest", "gdpr", GDPR_FILE_SOURCE, "--profile", "contextual", env=env)
     assert ingest.returncode == 0, ingest.stdout + ingest.stderr
-    p = glossa("ask", "gdpr", "consenso", "--profile", "contextual", "--json", env=env)
+    p = glossator("ask", "gdpr", "consenso", "--profile", "contextual", "--json", env=env)
     assert p.returncode == 0, p.stdout + p.stderr
     citations = json.loads(p.stdout)["citations"]
     assert citations
@@ -102,5 +102,5 @@ def test_ask_accepts_the_contextual_profile(env_with_indexed_gdpr):
             for cit in citations
         }
     assert profiles == {"contextual"}
-    bad = glossa("ask", "gdpr", "consenso", "--profile", "nope", env=env)
+    bad = glossator("ask", "gdpr", "consenso", "--profile", "nope", env=env)
     assert bad.returncode == 2

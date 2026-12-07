@@ -2,9 +2,9 @@ from uuid import uuid4
 
 import pytest
 
-from glossa.domain import chunk_id, document_id, section_id
-from glossa.errors import NotFoundError
-from glossa.store.sections import (
+from glossator.domain import chunk_id, document_id, section_id
+from glossator.errors import NotFoundError
+from glossator.store.sections import (
     ancestors,
     child_sections,
     corpus_has_references,

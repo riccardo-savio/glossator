@@ -2,14 +2,14 @@ import uuid
 
 from tests.fakes import ScriptedChat
 
-from glossa.chunking import count_tokens
-from glossa.contextual import (
+from glossator.chunking import count_tokens
+from glossator.contextual import (
     CONTEXT_MAX_CHARS,
     CONTEXT_WINDOW_TOKENS,
     context_windows,
     contextualize_chunk,
 )
-from glossa.domain import Chunk
+from glossator.domain import Chunk
 
 
 def chunk(key: str, text: str) -> Chunk:

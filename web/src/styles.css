@@ -1,4 +1,4 @@
-/* glossa web UI.
+/* glossator web UI.
    Three type registers: sans for the interface, mono for machine data (ids, numbers, tool
    arguments and output), serif for legal and model prose (answers, chunk text).
    Hue carries meaning only: route (answer / agent), outcome (ok / error), stale warning. */

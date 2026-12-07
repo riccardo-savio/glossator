@@ -11,8 +11,8 @@ from fastmcp.client.transports import StdioTransport
 from tests.fakes import fake_env
 from tests.integration.test_cli import GDPR_FILE_SOURCE, REPO_ROOT, run
 
-from glossa.mcp_server import build_mcp
-from glossa.runs import list_runs
+from glossator.mcp_server import build_mcp
+from glossator.runs import list_runs
 
 pytestmark = pytest.mark.integration
 
@@ -116,7 +116,7 @@ def test_mcp_unknown_corpus_is_tool_error(dbos_runtime):
 
 
 def test_mcp_stdio_smoke(make_database):
-    """A real `glossa mcp` subprocess: any stray stdout byte would break the handshake."""
+    """A real `glossator mcp` subprocess: any stray stdout byte would break the handshake."""
     env = {**os.environ, **fake_env(make_database()), "PYTHONPATH": str(REPO_ROOT)}
     run(["db", "init"], env)
     run(["corpus", "create", "gdpr", "--name", "GDPR", "--lang", "it"], env)
@@ -125,7 +125,7 @@ def test_mcp_stdio_smoke(make_database):
     async def go():
         transport = StdioTransport(
             command="uv",
-            args=["run", "--project", str(REPO_ROOT), "--no-sync", "glossa", "mcp"],
+            args=["run", "--project", str(REPO_ROOT), "--no-sync", "glossator", "mcp"],
             env=env,
             cwd=tempfile.mkdtemp(),  # not the repo: no stray `.env`
         )

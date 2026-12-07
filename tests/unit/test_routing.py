@@ -5,11 +5,11 @@ import httpx
 import pytest
 from tests.fakes import ScriptedChat
 
-from glossa.config import Settings
-from glossa.errors import InferenceError, LLMOutputError
-from glossa.inference.base import Usage
-from glossa.inference.factory import get_router, router_label
-from glossa.routing import ChatRouter, RouteSignals, SystemOneRouter
+from glossator.config import Settings
+from glossator.errors import InferenceError, LLMOutputError
+from glossator.inference.base import Usage
+from glossator.inference.factory import get_router, router_label
+from glossator.routing import ChatRouter, RouteSignals, SystemOneRouter
 
 SIGNALS = RouteSignals(
     headings=["Articolo 61, paragrafo 8", "Articolo 61, paragrafo 1"],
@@ -133,7 +133,7 @@ def test_systemone_missing_answer_is_llm_output_error(payload):
 
 def _settings(monkeypatch, **env) -> Settings:
     base = {
-        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossa",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossator",
         "LLM_BASE_URL": "http://llm/v1",
         "LLM_API_KEY": "llm-key",
         "LLM_MODEL": "m",
@@ -166,7 +166,7 @@ def test_get_router_systemone_uses_router_settings(monkeypatch):
 
 
 def test_get_router_factory_override(monkeypatch):
-    s = _settings(monkeypatch, GLOSSA_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
+    s = _settings(monkeypatch, GLOSSATOR_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
     assert type(get_router(s)).__name__ == "ScriptedRouter"
 
 
@@ -221,5 +221,5 @@ def test_router_label_names_backend_model_and_threshold(monkeypatch):
         ROUTER_AGENT_THRESHOLD="0.7",
     )
     assert router_label(s) == "systemone wald-4b 0.7"
-    s = _settings(monkeypatch, GLOSSA_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
+    s = _settings(monkeypatch, GLOSSATOR_ROUTER_FACTORY="tests.fakes:scripted_router_factory")
     assert router_label(s) == "tests.fakes:scripted_router_factory"

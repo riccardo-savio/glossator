@@ -1,12 +1,12 @@
 import pytest
 from tests.fakes import HashEmbedder, OverlapReranker, set_chat_override
 
-from glossa.answer import NO_CONTEXT_ANSWER
-from glossa.domain import Corpus
-from glossa.errors import LLMOutputError, NotFoundError
-from glossa.inference.rerank import rerank_chunks
-from glossa.strategies.base import AskRequest, get_strategy
-from glossa.workflows.ask import ask_wf
+from glossator.answer import NO_CONTEXT_ANSWER
+from glossator.domain import Corpus
+from glossator.errors import LLMOutputError, NotFoundError
+from glossator.inference.rerank import rerank_chunks
+from glossator.strategies.base import AskRequest, get_strategy
+from glossator.workflows.ask import ask_wf
 
 pytestmark = pytest.mark.integration
 
@@ -67,7 +67,7 @@ def test_hybrid_rerank_returns_top_k_in_reranker_order(
 ):
     from dbos import DBOS
 
-    from glossa.runs import get_run
+    from glossator.runs import get_run
 
     scripted_chat.responses = [{"answer": "ok", "citations": []}]
     req = AskRequest(question=QUESTION, corpus_id="gdpr", strategy="hybrid+rerank", top_k=3)
@@ -182,7 +182,7 @@ def test_auto_router_failure_goes_to_agent(
 def test_auto_router_sees_excerpts(
     dbos_runtime, conn, indexed_gdpr, scripted_chat, scripted_router
 ):
-    from glossa.routing import EXCERPT_CHARS
+    from glossator.routing import EXCERPT_CHARS
 
     scripted_router.decisions = [{"route": "answer", "reason": "ok"}]
     scripted_chat.responses = [{"answer": "x", "citations": []}]

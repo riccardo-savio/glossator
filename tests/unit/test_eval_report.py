@@ -1,8 +1,8 @@
 import pytest
 
-from glossa.eval.report import Prices, aggregate, render_markdown
-from glossa.eval.store import EvalResultRow
-from glossa.inference.base import Usage
+from glossator.eval.report import Prices, aggregate, render_markdown
+from glossator.eval.store import EvalResultRow
+from glossator.inference.base import Usage
 
 
 def row(**kw) -> EvalResultRow:
@@ -84,7 +84,7 @@ def _q(qid, strategy, **kw):
 
 
 def test_is_right_uses_f1_threshold_on_benchmarks_and_judge_otherwise():
-    from glossa.eval.report import is_right
+    from glossator.eval.report import is_right
 
     assert is_right(row(f1=0.5)) is True and is_right(row(f1=0.49)) is False
     assert is_right(row(correct=True)) is True and is_right(row(correct=False)) is False
@@ -92,7 +92,7 @@ def test_is_right_uses_f1_threshold_on_benchmarks_and_judge_otherwise():
 
 
 def test_router_rows_missed_wasted_and_branches():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     rows = [
         # q1: routed to answer, wrong; agentic right -> missed
@@ -118,7 +118,7 @@ def test_router_rows_missed_wasted_and_branches():
 
 
 def test_router_rows_pair_across_evals_of_the_same_dataset():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     rows = [
         _q("q1", "auto", eval_id="tune", route="answer", f1=0.0),
@@ -129,7 +129,7 @@ def test_router_rows_pair_across_evals_of_the_same_dataset():
 
 
 def test_agent_share_by_tag():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     rows = [
         _q("a", "auto", route="agent", tags=["reference"]),
@@ -141,7 +141,7 @@ def test_agent_share_by_tag():
 
 
 def test_report_renders_router_table_only_with_auto_rows():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     plain = [row(strategy="hybrid", correct=True)]
     assert "Router" not in render_markdown(aggregate(plain, {}), {}, None, router_rows(plain, {}))
@@ -151,7 +151,7 @@ def test_report_renders_router_table_only_with_auto_rows():
 
 
 def test_router_rows_split_model_and_router_tokens():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     rows = [
         _q("a", "auto", route="agent", prompt_tokens=9000, router_prompt_tokens=4000),
@@ -164,7 +164,7 @@ def test_router_rows_split_model_and_router_tokens():
 
 
 def test_auto_runs_of_different_routers_are_reported_apart():
-    from glossa.eval.report import router_rows
+    from glossator.eval.report import router_rows
 
     rows = [
         _q("q1", "agentic", f1=1.0),

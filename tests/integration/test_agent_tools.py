@@ -4,10 +4,10 @@ from uuid import uuid4
 import pytest
 from tests.fakes import HashEmbedder
 
-import glossa.agent.tools as tools
-from glossa.agent.tools import READ_CHAR_LIMIT, TOOL_SPECS, execute_tool, tool_names
-from glossa.domain import Corpus, chunk_id, document_id, section_id
-from glossa.inference.base import ToolCall
+import glossator.agent.tools as tools
+from glossator.agent.tools import READ_CHAR_LIMIT, TOOL_SPECS, execute_tool, tool_names
+from glossator.domain import Corpus, chunk_id, document_id, section_id
+from glossator.inference.base import ToolCall
 
 GDPR = Corpus(id="gdpr", name="GDPR", language="it")
 

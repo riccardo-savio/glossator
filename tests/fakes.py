@@ -7,8 +7,8 @@ import os
 import re
 import threading
 
-from glossa.errors import LLMOutputError
-from glossa.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
+from glossator.errors import LLMOutputError
+from glossator.inference.base import AssistantTurn, T, ToolCall, ToolSpec, Usage
 
 # Markers that make CitingChat.complete_json fail (see CitingChat).
 FAIL_ME = "FAIL_ME"
@@ -182,8 +182,8 @@ class CitingChat:
 class CrashingChat(CitingChat):
     """CitingChat that logs each ``complete_tools`` call and can kill the process.
 
-    Every call appends a line to the file in ``GLOSSA_TEST_CHAT_LOG``. Once the log holds
-    ``GLOSSA_TEST_CRASH_AT`` lines (default 2) and the flag file (``GLOSSA_TEST_CRASH_FLAG``)
+    Every call appends a line to the file in ``GLOSSATOR_TEST_CHAT_LOG``. Once the log holds
+    ``GLOSSATOR_TEST_CRASH_AT`` lines (default 2) and the flag file (``GLOSSATOR_TEST_CRASH_FLAG``)
     exists, the flag is deleted and the process exits, so only the first process crashes:
     a restarted one runs normally.
     """
@@ -191,14 +191,14 @@ class CrashingChat(CitingChat):
     def complete_tools(
         self, messages: list[dict], tools: list[ToolSpec]
     ) -> tuple[AssistantTurn, Usage]:
-        log = os.environ.get("GLOSSA_TEST_CHAT_LOG")
+        log = os.environ.get("GLOSSATOR_TEST_CHAT_LOG")
         if log:
             with open(log, "a") as f:
                 f.write("complete_tools\n")
             with open(log) as f:
                 calls = len(f.read().splitlines())
-            flag = os.environ.get("GLOSSA_TEST_CRASH_FLAG")
-            crash_at = int(os.environ.get("GLOSSA_TEST_CRASH_AT", "2"))
+            flag = os.environ.get("GLOSSATOR_TEST_CRASH_FLAG")
+            crash_at = int(os.environ.get("GLOSSATOR_TEST_CRASH_AT", "2"))
             if calls >= crash_at and flag and os.path.exists(flag):
                 os.remove(flag)
                 os._exit(1)
@@ -208,18 +208,18 @@ class CrashingChat(CitingChat):
 class CrashingContextChat(CitingChat):
     """CitingChat that logs each ``complete_json`` call and dies on the third while flagged.
 
-    Every call appends a line to ``GLOSSA_TEST_CHAT_LOG``; on the third, if the flag file
-    (``GLOSSA_TEST_CRASH_FLAG``) exists, it is deleted and the process exits.
+    Every call appends a line to ``GLOSSATOR_TEST_CHAT_LOG``; on the third, if the flag file
+    (``GLOSSATOR_TEST_CRASH_FLAG``) exists, it is deleted and the process exits.
     """
 
     def complete_json(self, messages: list[dict], schema: type[T]) -> tuple[T, Usage]:
-        log = os.environ.get("GLOSSA_TEST_CHAT_LOG")
+        log = os.environ.get("GLOSSATOR_TEST_CHAT_LOG")
         if log:
             with open(log, "a") as f:
                 f.write("complete_json\n")
             with open(log) as f:
                 calls = len(f.read().splitlines())
-            flag = os.environ.get("GLOSSA_TEST_CRASH_FLAG")
+            flag = os.environ.get("GLOSSATOR_TEST_CRASH_FLAG")
             if calls == 3 and flag and os.path.exists(flag):
                 os.remove(flag)
                 os._exit(1)
@@ -229,12 +229,12 @@ class CrashingContextChat(CitingChat):
 class CrashingEmbedder(HashEmbedder):
     """HashEmbedder that kills the process on ``embed`` while the crash flag file exists.
 
-    The flag file (path in ``GLOSSA_TEST_CRASH_FLAG``) is deleted before exiting, so only
+    The flag file (path in ``GLOSSATOR_TEST_CRASH_FLAG``) is deleted before exiting, so only
     the first ``embed`` call crashes: a restarted process embeds normally.
     """
 
     def embed(self, texts: list[str]) -> tuple[list[list[float]], Usage]:
-        flag = os.environ.get("GLOSSA_TEST_CRASH_FLAG")
+        flag = os.environ.get("GLOSSATOR_TEST_CRASH_FLAG")
         if flag and os.path.exists(flag):
             os.remove(flag)
             os._exit(1)
@@ -242,7 +242,7 @@ class CrashingEmbedder(HashEmbedder):
 
 
 def fake_env(database_url: str) -> dict[str, str]:
-    """Environment that points glossa at ``database_url`` and wires in the fakes (no network)."""
+    """Environment that points glossator at ``database_url`` and wires in the fakes (no network)."""
     return {
         "DATABASE_URL": database_url,
         "EMBED_DIM": "8",
@@ -250,10 +250,10 @@ def fake_env(database_url: str) -> dict[str, str]:
         "LLM_MODEL": "fake-chat",
         "EMBED_BASE_URL": "http://embed.invalid/v1",
         "EMBED_MODEL": "fake-embed",
-        "GLOSSA_CHAT_FACTORY": "tests.fakes:fake_chat_factory",
-        "GLOSSA_EMBEDDER_FACTORY": "tests.fakes:fake_embedder_factory",
-        "GLOSSA_RERANKER_FACTORY": "tests.fakes:fake_reranker_factory",
-        "GLOSSA_ROUTER_FACTORY": "tests.fakes:fake_router_factory",
+        "GLOSSATOR_CHAT_FACTORY": "tests.fakes:fake_chat_factory",
+        "GLOSSATOR_EMBEDDER_FACTORY": "tests.fakes:fake_embedder_factory",
+        "GLOSSATOR_RERANKER_FACTORY": "tests.fakes:fake_reranker_factory",
+        "GLOSSATOR_ROUTER_FACTORY": "tests.fakes:fake_router_factory",
     }
 
 
@@ -294,7 +294,7 @@ def unauthorized_embedder_factory(settings):
     """A real OpenAIEmbedder whose endpoint answers 401 (exercises the error translation)."""
     import httpx
 
-    from glossa.inference.openai_compat import OpenAIEmbedder
+    from glossator.inference.openai_compat import OpenAIEmbedder
 
     def deny(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(401, json={"error": {"message": "Incorrect API key provided"}})
@@ -310,7 +310,7 @@ class ScriptedRouter:
 
     A decision whose ``reason`` is ``"RAISE_INFERENCE"`` or ``"RAISE_OUTPUT"`` raises
     ``InferenceError`` or ``LLMOutputError`` instead. Every call appends a line to the file in
-    ``GLOSSA_TEST_ROUTER_LOG``, if set.
+    ``GLOSSATOR_TEST_ROUTER_LOG``, if set.
     """
 
     def __init__(self, decisions: list | None = None):
@@ -318,10 +318,10 @@ class ScriptedRouter:
         self.received: list[tuple] = []
 
     def decide(self, question, signals, language):
-        from glossa.errors import InferenceError
-        from glossa.routing import RouteInfo
+        from glossator.errors import InferenceError
+        from glossator.routing import RouteInfo
 
-        log = os.environ.get("GLOSSA_TEST_ROUTER_LOG")
+        log = os.environ.get("GLOSSATOR_TEST_ROUTER_LOG")
         if log:
             with open(log, "a") as f:
                 f.write("decide\n")
@@ -338,11 +338,11 @@ class ScriptedRouter:
 
 
 def scripted_router_factory(settings):
-    """A ScriptedRouter whose decisions come from ``GLOSSA_TEST_ROUTES`` (a JSON list).
+    """A ScriptedRouter whose decisions come from ``GLOSSATOR_TEST_ROUTES`` (a JSON list).
 
     Without it, every decision is ``answer`` (enough for tests that do not route).
     """
-    raw = os.environ.get("GLOSSA_TEST_ROUTES")
+    raw = os.environ.get("GLOSSATOR_TEST_ROUTES")
     decisions = json.loads(raw) if raw else [{"route": "answer", "reason": "fake"}] * 1000
     return ScriptedRouter(decisions)
 

@@ -3,8 +3,8 @@ import threading
 import psycopg
 import pytest
 
-from glossa.db.migrate import MIGRATIONS_DIR, check_embed_dim, migrate
-from glossa.errors import ConfigError
+from glossator.db.migrate import MIGRATIONS_DIR, check_embed_dim, migrate
+from glossator.errors import ConfigError
 
 
 @pytest.mark.integration
