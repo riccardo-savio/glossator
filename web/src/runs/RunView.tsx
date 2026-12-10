@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { isTerminal, type ProfileInfo } from "../api/types";
 import { statusKind } from "../history/History";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { Answer } from "./Answer";
 import { ChunkPanel } from "./ChunkPanel";
+import { StepGraph } from "./graph/StepGraph";
 import { formatMs } from "./metrics";
 import { RerunControl, type Rerun } from "./RerunControl";
 import type { OpenChunk } from "./steps/labels";
@@ -27,6 +28,37 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
   const [chunk, setChunk] = useState<{ id: string; heading: string } | null>(null);
   const openChunk: OpenChunk = (id, heading) => setChunk({ id, heading });
   const { detail, steps, status, stale, elapsedMs, notFound, error } = state;
+  const runId = detail?.run_id ?? null;
+  // Open step rows, keyed by run so that another run starts with all rows closed.
+  const [open, setOpen] = useState<{ runId: string | null; steps: ReadonlySet<number> }>({
+    runId,
+    steps: new Set(),
+  });
+  const openSteps = open.runId === runId ? open.steps : new Set<number>();
+  // The step to scroll to once its row has expanded (set by the graph, read after render).
+  const scrollTo = useRef<number | null>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  const toggleStep = (index: number) => {
+    const next = new Set(openSteps);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setOpen({ runId, steps: next });
+  };
+  const selectStep = (index: number) => {
+    setOpen({ runId, steps: new Set(openSteps).add(index) });
+    scrollTo.current = index;
+  };
+
+  // Scrolls after the row has expanded; the query stays inside this view, so the two columns
+  // of a comparison do not reach into each other.
+  useEffect(() => {
+    if (scrollTo.current === null) return;
+    const row = sectionRef.current?.querySelector(`[data-step-index="${scrollTo.current}"]`);
+    scrollTo.current = null;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    row?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  });
   const className = compact ? "run-view compact" : "run-view";
 
   if (notFound) {
@@ -51,7 +83,7 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
   const { request } = detail;
   const Heading = compact ? "h2" : "h1";
   return (
-    <section className={className}>
+    <section className={className} ref={sectionRef}>
       <header className="run-head">
         <Heading>
           <code>{detail.run_id}</code>
@@ -68,9 +100,16 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
       </header>
       <p className="run-question-text">{request.question}</p>
       {error !== null && <ErrorBanner message={error} />}
+      <StepGraph steps={steps} running={!terminal} onSelect={selectStep} />
       <ol className="steps">
         {steps.map((s) => (
-          <StepRow key={s.index} step={s} onOpenChunk={openChunk} />
+          <StepRow
+            key={s.index}
+            step={s}
+            onOpenChunk={openChunk}
+            open={openSteps.has(s.index)}
+            onToggle={() => toggleStep(s.index)}
+          />
         ))}
       </ol>
       {!terminal &&

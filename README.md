@@ -567,6 +567,8 @@ The UI shows:
 - an ask form (corpus, question, strategy);
 - the run as a live step timeline: the route decision of `auto` and the agent's tool calls,
   as the steps complete;
+- above the timeline, a graph of the same steps: the router's fork, the agent's model turns
+  with the tools they call hanging below; clicking a node opens that step;
 - the answer with its verified citations, the dropped ones, and the cost; clicking a citation
   shows the chunk text;
 - the run history, with a toggle to show the eval queue's runs;

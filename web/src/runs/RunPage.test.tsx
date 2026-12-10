@@ -131,6 +131,33 @@ describe("RunPage", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("opens a step from the graph", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "search step 4" }));
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveAttribute("data-step-index", "4");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("opens the step in the clicked comparison column only", async () => {
+    serve(hybrid, { ...hybrid, run_id: "other-run" });
+    renderAt(runPath(hybrid.run_id, "other-run"));
+    await main().findByRole("heading", { name: "other-run" });
+    const [first] = await main().findAllByRole("button", { name: "Retrieve step 2" });
+    await userEvent.click(first!);
+    expect(main().getAllByRole("button", { name: "Collapse Retrieve step 2" })).toHaveLength(1);
+    expect(main().getAllByRole("button", { name: "Expand Retrieve step 2" })).toHaveLength(1);
+  });
+
   it("opens a run whose id has colons", async () => {
     serve({ ...hybrid, run_id: "e:q1:auto:plain" });
     renderAt("/runs/e%3Aq1%3Aauto%3Aplain");
