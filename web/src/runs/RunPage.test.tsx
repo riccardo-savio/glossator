@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
@@ -7,6 +7,7 @@ import * as client from "../api/client";
 import type { RunDetail } from "../api/types";
 import { FakeEventSource } from "../test/fakeEventSource";
 import { corpora, loadRun, runs } from "../test/fixtures";
+import { resetPanesForTests, WIDE_QUERY } from "./panes";
 import { STALE_MS } from "./runState";
 
 const hybrid = loadRun("hybrid");
@@ -17,6 +18,19 @@ const running = (d: RunDetail): RunDetail => ({
   result: null,
   steps: d.steps.slice(0, 1),
 });
+
+// A wide screen: the side-by-side media query matches, every other query (reduced motion) not.
+function wide() {
+  window.matchMedia = ((query: string) => ({
+    media: query,
+    matches: query === WIDE_QUERY,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+}
+
+const panes = () => [...document.querySelectorAll(".run-panes")].map((e) => e.getAttribute("data-layout"));
+const graph = () => document.querySelector("figure.step-graph");
 
 let getRun: MockInstance<typeof client.getRun>;
 let listRuns: MockInstance<typeof client.listRuns>;
@@ -41,6 +55,8 @@ const runPath = (id: string, withId?: string) =>
 const main = () => within(screen.getByRole("main"));
 
 beforeEach(() => {
+  localStorage.clear();
+  resetPanesForTests();
   FakeEventSource.install();
   getRun = vi.spyOn(client, "getRun");
   listRuns = vi.spyOn(client, "listRuns").mockResolvedValue(runs());
@@ -48,6 +64,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete (window as { matchMedia?: unknown }).matchMedia;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -129,6 +146,124 @@ describe("RunPage", () => {
     await userEvent.click(closeLeft);
     expect(router.state.location.pathname).toBe(runPath(agentic.run_id));
     expect(router.state.location.search).toBe("");
+  });
+
+  it("opens a step from the graph", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "search step 4" }));
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0]).toHaveAttribute("data-step-index", "4");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("opens the step in the clicked comparison column only", async () => {
+    serve(hybrid, { ...hybrid, run_id: "other-run" });
+    renderAt(runPath(hybrid.run_id, "other-run"));
+    await main().findByRole("heading", { name: "other-run" });
+    const [first] = await main().findAllByRole("button", { name: "Retrieve step 2" });
+    await userEvent.click(first!);
+    expect(main().getAllByRole("button", { name: "Collapse Retrieve step 2" })).toHaveLength(1);
+    expect(main().getAllByRole("button", { name: "Expand Retrieve step 2" })).toHaveLength(1);
+  });
+
+  it("shows the graph beside the steps on a wide screen", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await main().findByRole("button", { name: "search step 4" });
+    expect(panes()).toEqual(["side"]);
+    expect(graph()).toHaveAttribute("data-orientation", "vertical");
+  });
+
+  it("stacks the graph above the steps on a narrow screen", async () => {
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await main().findByRole("button", { name: "search step 4" });
+    expect(panes()).toEqual(["stacked"]);
+    expect(graph()).toHaveAttribute("data-orientation", "horizontal");
+  });
+
+  it("hides and shows each pane", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    const graphToggle = await main().findByRole("button", { name: "Graph" });
+    const stepsToggle = main().getByRole("button", { name: "Steps" });
+    expect(graphToggle).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(graphToggle);
+    expect(graph()).toBeNull();
+    expect(graphToggle).toHaveAttribute("aria-pressed", "false");
+    expect(stepsToggle).toBeDisabled();
+
+    await userEvent.click(graphToggle);
+    expect(graph()).not.toBeNull();
+    await userEvent.click(stepsToggle);
+    expect(document.querySelector("ol.steps")).toBeNull();
+    expect(graph()).toHaveAttribute("data-orientation", "horizontal");
+    expect(graphToggle).toBeDisabled();
+  });
+
+  it("remembers the choice across runs", async () => {
+    wide();
+    serve(agentic, hybrid);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "Steps" }));
+    cleanup();
+    resetPanesForTests(); // read the choice back from storage, as after a reload
+    renderAt(runPath(hybrid.run_id));
+    expect(await main().findByRole("button", { name: "Steps" })).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("ol.steps")).toBeNull();
+  });
+
+  it("stacks in the comparison view and shares the choice", async () => {
+    wide();
+    serve(hybrid, { ...hybrid, run_id: "other-run" });
+    renderAt(runPath(hybrid.run_id, "other-run"));
+    await main().findByRole("heading", { name: "other-run" });
+    await main().findAllByRole("button", { name: "Retrieve step 2" });
+    expect(panes()).toEqual(["stacked", "stacked"]);
+    await userEvent.click(main().getAllByRole("button", { name: "Graph" })[0]!);
+    expect(graph()).toBeNull();
+    expect(main().getAllByRole("button", { name: "Graph" })[1]).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("opens a step from the graph beside the list", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "search step 4" }));
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toBeInTheDocument();
+  });
+
+  it("shows the steps again when a node is clicked with the list hidden", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "Steps" }));
+    expect(document.querySelector("ol.steps")).toBeNull();
+    await userEvent.click(main().getByRole("button", { name: "search step 4" }));
+    expect(main().getByRole("button", { name: "Steps" })).toHaveAttribute("aria-pressed", "true");
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toBeInTheDocument();
+  });
+
+  it("keeps open rows when the graph is hidden", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "Expand Tool step 4" }));
+    await userEvent.click(main().getByRole("button", { name: "Graph" }));
+    await userEvent.click(main().getByRole("button", { name: "Graph" }));
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toBeInTheDocument();
   });
 
   it("opens a run whose id has colons", async () => {

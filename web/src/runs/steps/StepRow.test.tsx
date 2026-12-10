@@ -169,6 +169,26 @@ describe("StepRow", () => {
     expect(document.querySelector("script")).toBeNull();
   });
 
+  it("follows the open prop when controlled", async () => {
+    const step = find("hybrid", "retrieve_step");
+    const onToggle = vi.fn();
+    const { rerender } = render(
+      <ul>
+        <StepRow step={step} onOpenChunk={vi.fn()} open onToggle={onToggle} />
+      </ul>,
+    );
+    const toggle = screen.getByRole("button", { name: "Collapse Retrieve step 2" });
+    await userEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    rerender(
+      <ul>
+        <StepRow step={step} onOpenChunk={vi.fn()} open={false} onToggle={onToggle} />
+      </ul>,
+    );
+    expect(screen.getByRole("button", { name: "Expand Retrieve step 2" })).toBeInTheDocument();
+  });
+
   it("opens a chunk from a retrieve step", async () => {
     const step = find("hybrid", "retrieve_step");
     const first = (step.detail.chunks as { chunk_id: string; heading: string }[])[0];
