@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RunStep } from "../../api/types";
 import { formatMs, formatTokens } from "../metrics";
 import { layoutSteps, type GraphNode, type Lane } from "./layout";
 
 // Grid geometry, in px. Edges and lane bands are SVG; nodes are HTML buttons placed on top.
-const CELL_W = 116;
+const CELL_W = 132;
 const CELL_H = 52;
 const PAD = 10;
-const NODE_W = 96;
+const NODE_W = 112;
 const NODE_H = 38;
-const TOOL_W = 88;
+const TOOL_W = 116;
 const TOOL_H = 30;
 
 const cx = (col: number) => PAD + col * CELL_W + CELL_W / 2;
@@ -56,9 +56,23 @@ export function StepGraph({ steps, running, onSelect }: Props) {
   const height = graph.rows * CELL_H + 2 * PAD;
   const route = graph.nodes.find((n) => n.kind === "route");
 
+  // While the run grows, keep the newest node in view, unless the user scrolled away from the
+  // end to look at earlier steps.
+  const scroller = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const nodeCount = graph.nodes.length;
+  useEffect(() => {
+    const el = scroller.current;
+    if (running && follow.current && el) el.scrollLeft = el.scrollWidth;
+  }, [nodeCount, running]);
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) follow.current = el.scrollLeft + el.clientWidth >= el.scrollWidth - 8;
+  };
+
   return (
     <figure className="step-graph" aria-label="Run steps graph">
-      <div className="step-graph-scroll">
+      <div className="step-graph-scroll" ref={scroller} onScroll={onScroll}>
         <div className="step-graph-canvas" style={{ width, height }}>
           <svg width={width} height={height} aria-hidden="true">
             {bands(graph.nodes).map((b) => (
@@ -86,7 +100,7 @@ export function StepGraph({ steps, running, onSelect }: Props) {
               <path
                 className="step-graph-ghost-edge"
                 data-route={graph.ghost.route}
-                d={`M${cx(route.col)} ${cy(0) + NODE_H / 2} V${cy(1)} H${cx(graph.ghost.col) - 30}`}
+                d={`M${cx(route.col)} ${cy(0) + NODE_H / 2} V${cy(1) - 9}`}
               />
             )}
           </svg>
@@ -94,7 +108,7 @@ export function StepGraph({ steps, running, onSelect }: Props) {
             <span
               className="step-graph-ghost"
               data-route={graph.ghost.route}
-              style={{ left: cx(graph.ghost.col) - 30, top: cy(1) }}
+              style={{ left: cx(graph.ghost.col), top: cy(1) }}
             >
               {graph.ghost.route}
             </span>

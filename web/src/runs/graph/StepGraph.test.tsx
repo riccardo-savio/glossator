@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { loadRun, type RunFixture } from "../../test/fixtures";
@@ -48,6 +48,34 @@ describe("StepGraph", () => {
     expect(caption).toHaveTextContent("1,234 tok");
     await userEvent.unhover(screen.getByRole("button", { name: "Generate step 3" }));
     expect(caption).not.toHaveTextContent("answer with 2 citations");
+  });
+
+  it("follows new steps unless the user scrolled away", () => {
+    const { steps } = loadRun("agentic");
+    const { container, rerender } = render(
+      <StepGraph steps={steps.slice(0, 2)} running onSelect={vi.fn()} />,
+    );
+    const scroller = container.querySelector<HTMLElement>(".step-graph-scroll")!;
+    let left = 0;
+    let width = 600;
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, get: () => 300 });
+    Object.defineProperty(scroller, "scrollWidth", { configurable: true, get: () => width });
+    Object.defineProperty(scroller, "scrollLeft", {
+      configurable: true,
+      get: () => left,
+      set: (v: number) => {
+        left = v;
+      },
+    });
+
+    rerender(<StepGraph steps={steps.slice(0, 3)} running onSelect={vi.fn()} />);
+    expect(left).toBe(600);
+
+    left = 0; // the user scrolls back to the start
+    fireEvent.scroll(scroller);
+    width = 700;
+    rerender(<StepGraph steps={steps.slice(0, 4)} running onSelect={vi.fn()} />);
+    expect(left).toBe(0);
   });
 
   it("labels the branch the router did not take", () => {

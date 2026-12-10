@@ -615,10 +615,10 @@ button.primary {
   opacity: 0.45;
 }
 
+/* The route not taken: a dashed drop under the router node, with the route's name below. */
 .step-graph-ghost {
   position: absolute;
-  transform: translateY(-50%);
-  padding-left: 0.3rem;
+  transform: translate(-50%, -25%);
   font-family: var(--mono);
   font-size: var(--step-1);
   color: var(--muted);
@@ -681,6 +681,7 @@ button.primary {
 
 .step-graph-node[data-kind="tool"] .step-graph-label {
   font-family: var(--mono);
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
@@ -712,11 +713,12 @@ button.primary {
   color: var(--ok);
 }
 
-.step-graph-node[data-lane="agent"]:not([data-kind="tool"]) {
+/* Not on failed nodes: their red outline wins over the lane tint. */
+.step-graph-node[data-lane="agent"]:not([data-kind="tool"], [data-ok="false"]) {
   border-color: color-mix(in srgb, var(--agent) 45%, var(--rule));
 }
 
-.step-graph-node[data-lane="answer"] {
+.step-graph-node[data-lane="answer"]:not([data-ok="false"]) {
   border-color: color-mix(in srgb, var(--answer) 45%, var(--rule));
 }
 

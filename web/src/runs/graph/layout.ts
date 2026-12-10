@@ -25,7 +25,7 @@ export interface GraphEdge {
   to: string;
 }
 
-// The route not taken, drawn as a dashed stub at row 1 of `col`.
+// The route not taken, drawn as a dashed stub at row 1 of `col` (the route's own column).
 export interface GhostBranch {
   route: Route;
   col: number;
@@ -56,8 +56,10 @@ function kindAndLabel(step: RunStep): { kind: NodeKind; label: string } {
   switch (step.name) {
     case "route_step":
       return { kind: "route", label: typeof step.detail.route === "string" ? step.detail.route : "Route" };
+    // Becomes the "answer" end node only as the last step of a finished run: an answer call
+    // with bad arguments is rejected and the agent goes on.
     case "agent_turn_step":
-      return callsAnswer(step) ? { kind: "end", label: "answer" } : { kind: "model", label: "Model" };
+      return { kind: "model", label: "Model" };
     case "tool_step":
       return { kind: "tool", label: typeof step.detail.name === "string" ? step.detail.name : "Tool" };
     default:
@@ -109,8 +111,15 @@ export function layoutSteps(steps: RunStep[], running: boolean): StepGraph {
 
     if (step.name === "route_step") {
       route = asRoute(step.detail.route);
-      if (route !== null) ghost = { route: route === "agent" ? "answer" : "agent", col: node.col + 1 };
+      if (route !== null) ghost = { route: route === "agent" ? "answer" : "agent", col: node.col };
     }
+  }
+
+  const lastStep = steps.reduce<RunStep | null>((a, b) => (a === null || b.index > a.index ? b : a), null);
+  if (!running && lastStep?.name === "agent_turn_step" && callsAnswer(lastStep)) {
+    const end = nodes.find((n) => n.stepIndex === lastStep.index)!;
+    end.kind = "end";
+    end.label = "answer";
   }
 
   if (running) {
