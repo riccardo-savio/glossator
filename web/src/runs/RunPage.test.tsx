@@ -245,6 +245,17 @@ describe("RunPage", () => {
     expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toBeInTheDocument();
   });
 
+  it("shows the steps again when a node is clicked with the list hidden", async () => {
+    wide();
+    serve(agentic);
+    renderAt(runPath(agentic.run_id));
+    await userEvent.click(await main().findByRole("button", { name: "Steps" }));
+    expect(document.querySelector("ol.steps")).toBeNull();
+    await userEvent.click(main().getByRole("button", { name: "search step 4" }));
+    expect(main().getByRole("button", { name: "Steps" })).toHaveAttribute("aria-pressed", "true");
+    expect(main().getByRole("button", { name: "Collapse Tool step 4" })).toBeInTheDocument();
+  });
+
   it("keeps open rows when the graph is hidden", async () => {
     wide();
     serve(agentic);

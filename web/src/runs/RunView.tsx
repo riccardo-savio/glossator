@@ -50,6 +50,8 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
     setOpen({ runId, steps: next });
   };
   const selectStep = (index: number) => {
+    // A click on the graph opens the step in the list, so a hidden list comes back.
+    if (!panes.steps) setPanes({ ...panes, steps: true });
     setOpen({ runId, steps: new Set(openSteps).add(index) });
     scrollTo.current = index;
   };
