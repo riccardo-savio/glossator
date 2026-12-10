@@ -78,6 +78,56 @@ describe("StepGraph", () => {
     expect(left).toBe(0);
   });
 
+  it("runs top to bottom when vertical", () => {
+    render(
+      <StepGraph steps={loadRun("agentic").steps} running={false} onSelect={vi.fn()} orientation="vertical" />,
+    );
+    const at = (name: string) => {
+      const style = screen.getByRole("button", { name }).style;
+      // Centres: tool nodes are shorter and narrower than the others.
+      return {
+        top: parseFloat(style.top) + parseFloat(style.height) / 2,
+        left: parseFloat(style.left) + parseFloat(style.width) / 2,
+      };
+    };
+    expect(at("Corpus step 1").top).toBeLessThan(at("Tools step 2").top);
+    expect(at("Tools step 2").top).toBeLessThan(at("Model step 3").top);
+    expect(at("Corpus step 1").left).toBe(at("Model step 3").left);
+    expect(at("search step 4").top).toBe(at("Model step 3").top);
+    expect(at("search step 4").left).toBeGreaterThan(at("Model step 3").left);
+  });
+
+  it("runs left to right by default", () => {
+    const { container } = render(
+      <StepGraph steps={loadRun("agentic").steps} running={false} onSelect={vi.fn()} />,
+    );
+    const style = (name: string) => screen.getByRole("button", { name }).style;
+    expect(style("Corpus step 1").top).toBe(style("Tools step 2").top);
+    expect(parseFloat(style("Tools step 2").left)).toBeGreaterThan(parseFloat(style("Corpus step 1").left));
+    expect(container.querySelector("figure")).toHaveAttribute("data-orientation", "horizontal");
+  });
+
+  it("follows new steps downwards when vertical", () => {
+    const { steps } = loadRun("agentic");
+    const { container, rerender } = render(
+      <StepGraph steps={steps.slice(0, 2)} running onSelect={vi.fn()} orientation="vertical" />,
+    );
+    const scroller = container.querySelector<HTMLElement>(".step-graph-scroll")!;
+    let top = 0;
+    Object.defineProperty(scroller, "clientHeight", { configurable: true, get: () => 300 });
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, get: () => 600 });
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = v;
+      },
+    });
+    rerender(<StepGraph steps={steps.slice(0, 3)} running onSelect={vi.fn()} orientation="vertical" />);
+    expect(top).toBe(600);
+    expect(container.querySelector("figure")).toHaveAttribute("data-orientation", "vertical");
+  });
+
   it("labels the branch the router did not take", () => {
     const { container } = render(
       <StepGraph steps={loadRun("auto-agent").steps} running={false} onSelect={vi.fn()} />,

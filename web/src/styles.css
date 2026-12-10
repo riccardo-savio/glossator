@@ -625,6 +625,11 @@ button.primary {
   opacity: 0.7;
 }
 
+.step-graph[data-orientation="vertical"] .step-graph-ghost {
+  transform: translateY(-50%);
+  padding-left: 0.3rem;
+}
+
 .step-graph-node {
   position: absolute;
   box-sizing: border-box;
