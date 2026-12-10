@@ -1042,7 +1042,10 @@ button.primary {
 
 /* ---------- comparison ---------- */
 
-.content > section.run-compare {
+/* The run page and the comparison use the whole width (graph beside the steps); their prose
+   keeps its own 72ch measure. */
+.content > section.run-compare,
+.content > section.run-view {
   max-width: none;
 }
 
