@@ -567,6 +567,56 @@ button.primary {
   padding: 0.25rem 0.5rem 0.75rem 2.5rem;
 }
 
+/* ---------- run panes: graph and steps ---------- */
+
+.run-panes-toolbar {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: var(--gap);
+}
+
+.run-panes-toolbar button {
+  padding: 0.15rem 0.7rem;
+  font-size: var(--step-1);
+  color: var(--muted);
+  background: transparent;
+}
+
+.run-panes-toolbar button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--sunken);
+  border-color: var(--muted);
+}
+
+.run-panes-toolbar button:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* Side by side: the graph keeps the width it needs (up to 40%) and stays in view while the
+   list scrolls; taller than the window, it scrolls on its own. */
+.run-panes[data-layout="side"] {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: calc(var(--gap) * 1.5);
+  align-items: start;
+}
+
+.run-panes[data-layout="side"] .run-panes-graph {
+  position: sticky;
+  top: 1rem;
+  max-width: 40vw;
+}
+
+.run-panes[data-layout="side"] .step-graph-scroll {
+  max-height: calc(100vh - 4rem);
+  overflow: auto;
+}
+
+.run-panes[data-layout="side"] .steps {
+  margin-top: var(--gap);
+}
+
 /* ---------- run steps graph ---------- */
 
 /* Neutral nodes; hue only for the route lanes and failed steps. The step type shows in the

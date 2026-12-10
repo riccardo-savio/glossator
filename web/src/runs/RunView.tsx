@@ -6,6 +6,8 @@ import { ErrorBanner } from "../ui/ErrorBanner";
 import { Answer } from "./Answer";
 import { ChunkPanel } from "./ChunkPanel";
 import { StepGraph } from "./graph/StepGraph";
+import { useRunPanes, WIDE_QUERY } from "./panes";
+import { useMediaQuery } from "../ui/useMediaQuery";
 import { formatMs } from "./metrics";
 import { RerunControl, type Rerun } from "./RerunControl";
 import type { OpenChunk } from "./steps/labels";
@@ -38,6 +40,8 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
   // The step to scroll to once its row has expanded (set by the graph, read after render).
   const scrollTo = useRef<number | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  const [panes, setPanes] = useRunPanes();
+  const wide = useMediaQuery(WIDE_QUERY);
 
   const toggleStep = (index: number) => {
     const next = new Set(openSteps);
@@ -81,6 +85,8 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
 
   const terminal = isTerminal(status);
   const { request } = detail;
+  // Side by side only with room for both: not in a comparison column, not on a narrow screen.
+  const side = !compact && wide && panes.graph && panes.steps;
   const Heading = compact ? "h2" : "h1";
   return (
     <section className={className} ref={sectionRef}>
@@ -100,18 +106,48 @@ export function RunView({ state, compact = false, onRerun, profiles }: Props) {
       </header>
       <p className="run-question-text">{request.question}</p>
       {error !== null && <ErrorBanner message={error} />}
-      <StepGraph steps={steps} running={!terminal} onSelect={selectStep} />
-      <ol className="steps">
-        {steps.map((s) => (
-          <StepRow
-            key={s.index}
-            step={s}
-            onOpenChunk={openChunk}
-            open={openSteps.has(s.index)}
-            onToggle={() => toggleStep(s.index)}
-          />
-        ))}
-      </ol>
+      <div className="run-panes-toolbar" role="group" aria-label="Show">
+        {(["graph", "steps"] as const).map((pane) => {
+          const only = panes[pane] && !panes[pane === "graph" ? "steps" : "graph"];
+          return (
+            <button
+              key={pane}
+              type="button"
+              aria-pressed={panes[pane]}
+              disabled={only}
+              title={only ? "At least one pane stays visible" : undefined}
+              onClick={() => setPanes({ ...panes, [pane]: !panes[pane] })}
+            >
+              {pane === "graph" ? "Graph" : "Steps"}
+            </button>
+          );
+        })}
+      </div>
+      <div className="run-panes" data-layout={side ? "side" : "stacked"}>
+        {panes.graph && (
+          <div className="run-panes-graph">
+            <StepGraph
+              steps={steps}
+              running={!terminal}
+              onSelect={selectStep}
+              orientation={side ? "vertical" : "horizontal"}
+            />
+          </div>
+        )}
+        {panes.steps && (
+          <ol className="steps">
+            {steps.map((s) => (
+              <StepRow
+                key={s.index}
+                step={s}
+                onOpenChunk={openChunk}
+                open={openSteps.has(s.index)}
+                onToggle={() => toggleStep(s.index)}
+              />
+            ))}
+          </ol>
+        )}
+      </div>
       {!terminal &&
         (stale ? (
           <p className="warning">{STALE_NOTICE}</p>
