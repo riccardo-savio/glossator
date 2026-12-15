@@ -135,8 +135,16 @@ function branch(step: RunStep, onOpenChunk: OpenChunk): ReactNode | null {
         </>
       );
     }
+    case "context_step":
+      if (typeof d.chunks !== "number" || typeof d.estimated_tokens !== "number") return null;
+      return (
+        <p>
+          {formatTokens(d.chunks)} chunks, about {formatTokens(d.estimated_tokens)} tokens
+        </p>
+      );
     case "generate_step":
     case "finalize_step":
+    case "long_answer_step":
       if (typeof d.answer !== "string" || !isStrings(d.citations)) return null;
       return (
         <>

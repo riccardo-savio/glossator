@@ -10,6 +10,7 @@ export function defaultRerunStrategy(strategy: Strategy, route: Route | null): S
     case "hybrid+rerank":
       return "agentic";
     case "agentic":
+    case "long-context":
       return "auto";
     case "auto":
       return route === "answer" ? "agentic" : "hybrid";

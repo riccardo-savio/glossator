@@ -198,3 +198,31 @@ describe("StepRow", () => {
     expect(onOpenChunk).toHaveBeenCalledWith(first.chunk_id, first.heading);
   });
 });
+
+describe("long-context steps", () => {
+  const base = find("hybrid", "generate_step");
+
+  it("labels the context and answer steps", () => {
+    expect(stepLabel("context_step")).toBe("Context");
+    expect(stepLabel("long_answer_step")).toBe("Generate");
+  });
+
+  it("shows how many chunks and tokens went into the context", async () => {
+    renderStep({
+      ...base,
+      name: "context_step",
+      summary: "context: 789 chunks, ~210000 tokens",
+      usage: null,
+      detail: { chunks: 789, estimated_tokens: 210000 },
+    });
+    await expand();
+    expect(screen.getByText("789 chunks, about 210,000 tokens")).toBeInTheDocument();
+  });
+
+  it("shows the answer of the long-context call like a generate step", async () => {
+    renderStep({ ...base, name: "long_answer_step", detail: { answer: "Sì.", citations: ["c1"] } });
+    await expand();
+    expect(screen.getByText("Sì.")).toBeInTheDocument();
+    expect(screen.getByText("c1")).toBeInTheDocument();
+  });
+});

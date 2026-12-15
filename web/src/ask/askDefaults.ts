@@ -1,6 +1,13 @@
 import type { AskRequest, CorpusInfo, ProfileInfo, Strategy } from "../api/types";
 
-export const STRATEGIES: Strategy[] = ["auto", "dense", "hybrid", "hybrid+rerank", "agentic"];
+export const STRATEGIES: Strategy[] = [
+  "auto",
+  "dense",
+  "hybrid",
+  "hybrid+rerank",
+  "agentic",
+  "long-context",
+];
 
 // Only a profile with chunks can answer a question.
 export const indexedProfiles = (c: CorpusInfo): ProfileInfo[] =>

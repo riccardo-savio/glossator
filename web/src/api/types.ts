@@ -1,7 +1,7 @@
 // Mirrors the Pydantic models of the glossator HTTP API (src/glossator/http_api.py, runs.py,
 // answer.py, routing.py, strategies/base.py, inference/base.py).
 
-export type Strategy = "dense" | "hybrid" | "hybrid+rerank" | "agentic" | "auto";
+export type Strategy = "dense" | "hybrid" | "hybrid+rerank" | "agentic" | "long-context" | "auto";
 export type AnswerFormat = "prose" | "short";
 export type Route = "answer" | "agent";
 
