@@ -35,21 +35,30 @@ chat model or a small classifier: System One `wald-4b`, which runs on CPU.
 | hybrid RAG | 0.80 | 0.74 | 20–21% |
 | agent, always | 0.98 | 0.83 | 100% |
 | **auto, wald-4b router** | **0.96** | **0.86** | **60–64%** |
+| whole corpus in context | 1.00 | 0.84 | 14–23× |
 
 The model that answers (Qwen 3.8 27B, on a GPU) reads 36–40% fewer input tokens than when the
 agent takes every question, and the median latency drops 22% on HotpotQA (3.6 s against
 4.6 s) and 7–14% on EU law. The classifier reads tokens too, on CPU: counted together, `auto`
 reads more input tokens than the agent. The saving is GPU time, moved to cheaper hardware.
 
+And the usual objection, "just put everything in a long context window"? Measured too. Qwen
+reads the whole act (105k–175k tokens) on every question and gets all 50 EU-law answers
+right; on HotpotQA it scores below `auto` (F1 0.84). It costs 14–23 times the agent's input
+tokens, and a third of its EU-law answers make claims their own citations do not support
+(faithful 0.66, against 0.94 for `auto`): the answer draws on more of the act than it cites.
+Where a reader checks the citations, retrieval still earns its place.
+
 ## Results
 
-![Answer quality against input tokens on the answering model, for hybrid RAG, the agent and auto with two routers, on EU law and HotpotQA](docs/assets/results.svg)
+![Answer quality against input tokens on the answering model (log scale), for hybrid RAG, the agent, auto with two routers and the whole corpus in context, on EU law and HotpotQA](docs/assets/results.svg)
 
 - **Datasets.** 50 reviewed questions on the GDPR and the AI Act (Italian; half of them need
   two articles linked by a cross-reference), scored by an LLM judge; the first 100 HotpotQA
   questions (distractor, validation), scored by exact match and F1.
-- **Runs.** Five strategies (dense, hybrid, hybrid+rerank, agentic, auto) on two index
-  profiles: 2100 runs in the second round, each one a durable run you can open in the UI.
+- **Runs.** Five retrieval strategies (dense, hybrid, hybrid+rerank, agentic, auto) on two
+  index profiles, 2100 runs, then the whole corpus in context, 150 runs: each one a durable
+  run you can open in the UI.
 - **Caveats.** With 50 questions, one question is 0.02. The router's threshold (0.4) was
   chosen on these same questions; the router prompt and the agent were tuned on a separate
   HotpotQA slice. The judge is the answering model, so absolute correctness is optimistic;

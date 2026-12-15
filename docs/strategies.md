@@ -116,7 +116,8 @@ as `rerank` in the timings; an empty retrieval skips it.
 profile in reading order (recitals, articles with their paragraphs and points, annexes), goes
 to the chat model in one call, followed by the question. It is the baseline for the "just use
 a long context window" argument, and the costly end of the comparison: the AI Act is about
-210,000 prompt tokens per question, the GDPR about 120,000.
+175,000 prompt tokens per question, the GDPR about 105,000, the HotpotQA passages about 171,000
+(as counted by Qwen 3.8).
 
 - The prompt puts the corpus first and the question last, unlike the other strategies (question
   first). Every question on a corpus then shares the same prefix, which a server with prefix
@@ -128,8 +129,9 @@ a long context window" argument, and the costly end of the comparison: the AI Ac
   model call).
 - A corpus whose prompt is estimated above `LONG_CONTEXT_MAX_TOKENS` (default 400,000) is refused
   with an error before any model call; it is never cut to fit. The estimate uses `tiktoken`
-  (`o200k_base`), so it differs from the server's count by a few percent; the run's usage
-  reports the real one.
+  (`o200k_base`), so it differs from the server's count: on Qwen 3.8 it was 3–4% high on the two
+  Italian acts and 10% low on the English HotpotQA passages. Leave a margin; the run's usage
+  reports the real count.
 - `glossator eval run` evaluates it only when named with `--strategy long-context`.
 
 ```bash
