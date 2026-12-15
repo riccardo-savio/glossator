@@ -107,6 +107,11 @@ def build_mcp(settings: Settings) -> FastMCP:
             with open_connection() as conn:
                 get_corpus(conn, corpus_id)  # unknown corpus: fail before any run exists
             result = ask_wf(request)
-            return TypeAdapter(AskResult).dump_python(result, mode="json")
+            out = TypeAdapter(AskResult).dump_python(result, mode="json")
+            if strategy == "long-context":
+                # Every chunk of the corpus, all with score 0: noise in the caller's context.
+                out["context_chunks"] = len(out["retrieved"])
+                out["retrieved"] = []
+            return out
 
     return mcp

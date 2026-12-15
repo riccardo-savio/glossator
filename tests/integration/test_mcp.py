@@ -150,3 +150,16 @@ def test_mcp_stdio_smoke(make_database):
 def test_mcp_ask_defaults_to_auto(dbos_runtime, indexed_gdpr):
     res = call(dbos_runtime, "ask", {"corpus_id": "gdpr", "question": "consenso"})
     assert res["route"]["route"] == "answer" and res["citations"]
+
+
+def test_mcp_ask_long_context_does_not_list_every_chunk(dbos_runtime, conn, indexed_gdpr):
+    n = conn.execute(
+        "SELECT count(*) FROM chunks WHERE corpus_id = 'gdpr' AND profile = 'plain'"
+    ).fetchone()[0]
+    res = call(
+        dbos_runtime,
+        "ask",
+        {"corpus_id": "gdpr", "question": "consenso", "strategy": "long-context"},
+    )
+    assert res["retrieved"] == [] and res["context_chunks"] == n
+    assert res["answer"] and res["citations"]
