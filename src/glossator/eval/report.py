@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from glossator.eval.store import EvalResultRow
 from glossator.inference.base import Usage
 
-STRATEGY_ORDER = ["dense", "hybrid", "hybrid+rerank", "agentic", "auto"]
+STRATEGY_ORDER = ["dense", "hybrid", "hybrid+rerank", "agentic", "long-context", "auto"]
 RIGHT_F1 = 0.5  # a benchmark answer counts as right from this F1 on
 PROFILE_ORDER = ["plain", "contextual"]
 MISSING = "–"

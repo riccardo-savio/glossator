@@ -89,3 +89,18 @@ describe("AskForm", () => {
     expect(screen.getByRole("button", { name: "Ask" })).toBeEnabled();
   });
 });
+
+describe("AskForm strategies", () => {
+  it("offers long-context after the other strategies", () => {
+    render(<AskForm corpora={corpora()} onStarted={vi.fn()} />);
+    const strategy = screen.getByLabelText<HTMLSelectElement>("Strategy");
+    expect([...strategy.options].map((o) => o.value)).toEqual([
+      "auto",
+      "dense",
+      "hybrid",
+      "hybrid+rerank",
+      "agentic",
+      "long-context",
+    ]);
+  });
+});

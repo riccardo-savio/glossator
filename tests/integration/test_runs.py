@@ -146,3 +146,16 @@ def test_list_runs_can_exclude_eval_runs(dbos_runtime, pg_url, indexed_gdpr):
     with open_client(dbos_runtime) as client:  # the read-only reader must carry queue_name too
         assert [r.run_id for r in list_runs(client, limit=2)] == evals[::-1][:2]
         assert [r.run_id for r in list_runs(client, limit=2, exclude_eval=True)] == mine[::-1]
+
+
+def test_get_run_describes_long_context_steps(dbos_runtime, indexed_gdpr):
+    r = ask_wf(AskRequest(question="consenso", corpus_id="gdpr", strategy="long-context"))
+    steps = get_run(DBOS, r.run_id).steps
+    assert [s.name for s in steps] == ["corpus_step", "context_step", "long_answer_step"]
+    context, answer = steps[1], steps[2]
+    n = len(r.retrieved)
+    assert context.detail["chunks"] == n and context.detail["estimated_tokens"] > 0
+    assert context.summary == f"context: {n} chunks, ~{context.detail['estimated_tokens']} tokens"
+    assert context.latency_ms is not None
+    assert answer.summary == f"answer with {len(r.citations)} citations"
+    assert answer.usage is not None and answer.detail["answer"] == r.answer

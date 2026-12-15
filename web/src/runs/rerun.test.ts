@@ -12,6 +12,7 @@ describe("rerun", () => {
     ["auto", "answer", "agentic"],
     ["auto", "agent", "hybrid"],
     ["auto", null, "hybrid"],
+    ["long-context", null, "auto"],
   ])("%s (%s) → %s", (strategy, route, expected) => {
     expect(defaultRerunStrategy(strategy, route)).toBe(expected);
   });

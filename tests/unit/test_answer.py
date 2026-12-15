@@ -107,3 +107,27 @@ def test_chunk_and_section_citation_do_not_duplicate():
     raw = RawAnswer(answer="x", citations=[cid("b"), str(section)])
     valid, dropped = validate_citations(raw, chunks)
     assert [c.chunk_id for c in valid] == [cid("b"), cid("a")] and dropped == []
+
+
+def test_long_context_messages_put_the_question_last():
+    from glossator.answer import SYSTEM_PROMPT, build_long_context_messages
+
+    chunks = [sc("a", "Art. 1", "uno").chunk, sc("b", "Art. 2", "due").chunk]
+    system, user = build_long_context_messages("Quando?", chunks)
+    assert system == {"role": "system", "content": SYSTEM_PROMPT}
+    assert user["role"] == "user"
+    assert user["content"] == (
+        f"Context:\n\n[{cid('a')}] Art. 1\nuno\n\n[{cid('b')}] Art. 2\ndue\n\nQuestion: Quando?"
+    )
+    short = build_long_context_messages("Quando?", chunks, answer_format="short")[1]["content"]
+    assert short.endswith(f"Question: Quando?\n\n{SHORT_ANSWER_NOTE}")
+
+
+def test_estimate_tokens_counts_all_messages():
+    from glossator.answer import estimate_tokens
+
+    one = [{"role": "system", "content": "alpha beta gamma"}]
+    two = [{"role": "user", "content": "delta epsilon " * 50}]
+    assert estimate_tokens(one) > 0
+    assert estimate_tokens(one + two) == estimate_tokens(one) + estimate_tokens(two)
+    assert estimate_tokens(two) > estimate_tokens(one)

@@ -17,6 +17,8 @@ Tools:
   `k` 1 to 50) without generating an answer;
 - `ask(corpus_id, question, strategy, max_steps, profile)` answers with verified citations; the
   default `auto` strategy hands the question to the agent when the search alone is not enough.
+  With `long-context` the result's `retrieved` list is empty and `context_chunks` gives how
+  many chunks were in the context, so the caller's context does not fill with chunk ids.
 
 Like the CLI, the server reads `.env` from its working directory and runs `ask` as a durable
 run. Errors such as an unknown corpus come back as tool errors; the server keeps running.

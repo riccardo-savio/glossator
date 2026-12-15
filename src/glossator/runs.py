@@ -136,7 +136,16 @@ def _describe(name: str, output: Any) -> tuple[str, bool, Usage | None, float | 
                 ms,
                 {"chunks": _chunk_rows(chunks)},
             )
-        case "generate_step" | "finalize_step":
+        case "context_step":
+            refs, estimate, ms = output
+            return (
+                f"context: {len(refs)} chunks, ~{estimate} tokens",
+                True,
+                None,
+                ms,
+                {"chunks": len(refs), "estimated_tokens": estimate},
+            )
+        case "generate_step" | "finalize_step" | "long_answer_step":
             raw, usage, ms = output
             return (
                 f"answer with {len(raw.citations)} citations",

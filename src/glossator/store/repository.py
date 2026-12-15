@@ -380,3 +380,18 @@ def chunks_by_ids(conn: psycopg.Connection, ids: list[str]) -> list[Chunk]:
     ).fetchall()
     found = {str(r[0]): row_to_chunk(r) for r in rows}
     return [found[i] for i in ids if i in found]
+
+
+def corpus_chunks_in_order(conn: psycopg.Connection, corpus_id: str, profile: str) -> list[Chunk]:
+    """Every chunk of the corpus in this profile, in reading order: document source, section
+    position in the document, chunk ordinal within the section."""
+    cols = ", ".join(f"c.{col}" for col in CHUNK_COLS.split(", "))
+    rows = conn.execute(
+        f"SELECT {cols} FROM chunks c"
+        " JOIN sections s ON s.id = c.section_id"
+        " JOIN documents d ON d.id = c.document_id"
+        " WHERE c.corpus_id = %s AND c.profile = %s"
+        " ORDER BY d.source, s.position, c.ordinal",
+        (corpus_id, profile),
+    ).fetchall()
+    return [row_to_chunk(r) for r in rows]

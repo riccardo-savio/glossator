@@ -26,6 +26,9 @@ from glossator.workflows.ask import ask_wf
 from glossator.workflows.runtime import current_settings, eval_queue, open_connection
 
 STRATEGIES: tuple[str, ...] = get_args(AskRequest.model_fields["strategy"].annotation)
+# What `eval run` evaluates without --strategy: all but long-context, which sends the whole
+# corpus on every question and is run only when asked for by name.
+DEFAULT_STRATEGIES: tuple[str, ...] = tuple(s for s in STRATEGIES if s != "long-context")
 PROFILES = ("plain", "contextual")
 # What score_step reports for a run: succeeded, failed, or succeeded but the judge failed.
 ScoreOutcome = Literal["ok", "failed", "unjudged"]

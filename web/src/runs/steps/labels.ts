@@ -9,6 +9,8 @@ const LABELS: Record<string, string> = {
   tool_step: "Tool",
   generate_step: "Generate",
   finalize_step: "Finalize",
+  context_step: "Context",
+  long_answer_step: "Generate",
 };
 
 export function stepLabel(name: string): string {

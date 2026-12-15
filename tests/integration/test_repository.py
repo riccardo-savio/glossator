@@ -175,3 +175,28 @@ def test_corpus_profiles_counts_chunks_per_profile(indexed_gdpr, conn):
 
 def test_corpus_profiles_empty_corpus(empty_corpus_it, conn):
     assert corpus_profiles(conn, "vuoto") == {}
+
+
+def test_corpus_chunks_in_order_follows_the_document(conn, two_corpora_indexed):
+    from glossator.store.repository import corpus_chunks_in_order
+
+    chunks = corpus_chunks_in_order(conn, "gdpr", "plain")
+    assert chunks and {c.corpus_id for c in chunks} == {"gdpr"}
+    assert {c.profile for c in chunks} == {"plain"}
+    position = {
+        sid: pos
+        for sid, pos in conn.execute(
+            "SELECT s.id, s.position FROM sections s JOIN documents d ON d.id = s.document_id"
+            " WHERE d.corpus_id = 'gdpr'"
+        ).fetchall()
+    }
+    order = [(position[c.section_id], c.ordinal) for c in chunks]
+    assert order == sorted(order)  # reading order, then chunk ordinal within a section
+    assert len({c.id for c in chunks}) == len(chunks)
+    assert (
+        len(chunks)
+        == conn.execute(
+            "SELECT count(*) FROM chunks WHERE corpus_id = 'gdpr' AND profile = 'plain'"
+        ).fetchone()[0]
+    )
+    assert corpus_chunks_in_order(conn, "gdpr", "contextual") == []

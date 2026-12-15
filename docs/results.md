@@ -2,6 +2,52 @@
 
 Back to the [README](../README.md). How the numbers are produced: [evaluation.md](evaluation.md).
 
+## Round 3: the whole corpus in context
+
+Same model, judge and questions as round 2 (`qwen-3.8-27b`, the 50 reviewed EU-law questions
+and HotpotQA 100), `plain` profile only, the `long-context` strategy alone: every chunk of the
+corpus in reading order, then the question, in one call (see
+[Long context](strategies.md#long-context)). `EVAL_CONCURRENCY=1`; evals `eu-law-2-lc` and
+`hotpot-2-lc`, 150 runs, none failed. `glossator eval report eu-law-2 eu-law-2-s1c eu-law-2-lc`
+(and the same for `hotpot-2`) prints these rows next to round 2's.
+
+| dataset | strategy | recall | correct / F1 | faithful | cit. valid | tok in | tok out | LLM calls | p50 latency (s) | p50 DBOS overhead (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| eu-law | hybrid | 0.95 | 0.80 | 0.94 | 0.99 | 2024 | 1944 | 2 | 13.0 | 70 |
+| eu-law | agentic | 1.00 | 0.98 | 0.82 | 1.00 | 10181 | 1290 | 5 | 13.8 | 258 |
+| eu-law | auto (wald 0.4) | 1.00 | 0.96 | 0.94 | 1.00 | 14193 | 1326 | 4 | 12.9 | 251 |
+| eu-law | **long-context** | 1.00 | **1.00** | **0.66** | 1.00 | **140368** | 2036 | 1 | 16.3 | 100 |
+| hotpotqa:100 | hybrid | 0.91 | 0.74 | – | 1.00 | 1568 | 694 | 2 | 3.7 | 59 |
+| hotpotqa:100 | agentic | 0.96 | 0.83 | – | 1.00 | 7499 | 656 | 5 | 4.6 | 185 |
+| hotpotqa:100 | auto (wald 0.4) | 0.97 | 0.86 | – | 1.00 | 9156 | 800 | 4 | 3.6 | 240 |
+| hotpotqa:100 | **long-context** | 1.00 | **0.84** | – | 0.98 | **171107** | 554 | 1 | 6.3 | 87 |
+
+`correct / F1` is the judge's `correct` on eu-law and token F1 on HotpotQA (EM of long-context:
+0.70). `tok in` of `auto (wald 0.4)` includes the classifier's tokens, on CPU; on the answering
+model it reads 6113 (eu-law) and 4816 (HotpotQA).
+
+- **Long context answers best on EU law: 50 of 50 right**, against 49 for the agent and 48 for
+  `auto` with `wald-4b`. On HotpotQA it lands between them (F1 0.84, agent 0.83, `auto` 0.86).
+- **It costs 14 times the agent's input tokens on EU law and 23 times on HotpotQA**, and 23 and
+  36 times what `auto` (`wald-4b`) sends to the answering model. Every question pays for the
+  whole corpus: 105k tokens for the GDPR, 175k for the AI Act, 171k for the HotpotQA passages.
+- **A third of its EU-law answers are not faithful to their own citations** (0.66: 0.60 on the
+  AI Act, 0.72 on the GDPR), against 0.82 for the agent and 0.94 for hybrid and `auto`. The
+  judge's `faithful` asks whether every claim of the answer is supported by the cited
+  passages. The model saw the whole act, answers from all of it, and cites a few passages (3.5
+  per answer, as many as the agent): the answer is right, but the citations do not back all of
+  it. For legal questions, where the citation is what a reader checks, that is the weak point.
+- **Latency stays close to the other strategies**: p50 16.3 s on EU law (agent 13.8 s) and
+  6.3 s on HotpotQA (agent 4.6 s). Some questions took 3–7 s with a 105k-token prompt, which
+  points to the server reusing the cached corpus prefix between questions (the prompt puts the
+  corpus first for this reason); the API does not report cached tokens, so this is an
+  inference from latency, not a measurement. The tokens are processed or cached on the GPU
+  either way, and a provider that bills cached input still bills it.
+- `recall` is 1.00 by construction (every gold section is in the context) and `chunks seen` is
+  the whole corpus.
+- The prompt differs from the other strategies in one respect besides its size: the question
+  comes after the context instead of before it.
+
 ## Round 2: on-premises Qwen and the `auto` strategy
 
 Chat model and judge `qwen-3.8-27b` (on-premises, thinking off for the router), embeddings

@@ -12,7 +12,8 @@ uv run glossator eval run file:eval/datasets/eu-law-it.jsonl --strategy hybrid \
   --strategy agentic --profile plain --profile contextual --name eu-law-1
 ```
 
-- `--strategy` (repeatable) defaults to all five strategies, `--profile` (repeatable) to
+- `--strategy` (repeatable) defaults to every strategy but `long-context` (which sends the
+  whole corpus on every question and runs only when named), `--profile` (repeatable) to
   `plain`; `--top-k`, `--max-steps` and `--max-tokens` apply to every run. `--skip N` leaves
   out the first N questions (with `hotpotqa:200 --skip 100`, questions 101 to 200: a slice
   for tuning that does not overlap an eval of `hotpotqa:100`).
@@ -80,7 +81,9 @@ table has one row per dataset x strategy x profile (`n` runs, `err` failed ones)
   downtime of a resumed run.
 - `recall` is not comparable across strategies at face value: for `agentic` it is computed
   over all chunks the agent saw, for the simple strategies over the `--top-k` retrieved
-  ones. Read it together with the tokens and the chunks seen.
+  ones. Read it together with the tokens and the chunks seen. For `long-context` recall is
+  1.0 by construction and the chunks seen are the whole corpus: every gold section is in the
+  context.
 - `--price-in` / `--price-out` (USD per million tokens, given together) add a `USD/q` column.
   The ingestion `USD` column prices embedding tokens with `--price-in` too (the chat input
   price), so it is only a rough figure unless the embedding model costs the same.

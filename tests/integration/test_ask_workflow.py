@@ -190,3 +190,66 @@ def test_auto_router_sees_excerpts(
     _, signals, _ = scripted_router.received[0]
     assert len(signals.excerpts) == len(signals.headings) == len(r.retrieved)
     assert all(0 < len(e) <= EXCERPT_CHARS for e in signals.excerpts)
+
+
+def _gdpr_plain_chunks(conn):
+    from glossator.store.repository import corpus_chunks_in_order
+
+    return corpus_chunks_in_order(conn, "gdpr", "plain")
+
+
+def test_long_context_sends_the_whole_corpus_once(dbos_runtime, conn, indexed_gdpr, scripted_chat):
+    chunks = _gdpr_plain_chunks(conn)
+    cited, section = str(chunks[0].id), str(chunks[-1].section_id)
+    scripted_chat.responses = [
+        {"answer": "Serve una base giuridica.", "citations": [cited, section, "invented"]}
+    ]
+    r = ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr", strategy="long-context"))
+    assert scripted_chat.calls == 1
+    user = scripted_chat.received[0][1]["content"]
+    assert all(f"[{c.id}]" in user for c in chunks)
+    assert user.endswith(f"Question: {QUESTION}")
+    assert r.retrieved == [(str(c.id), 0.0) for c in chunks]
+    assert set(r.timings_ms) == {"context", "generate"}
+    valid = [c.chunk_id for c in r.citations]
+    assert valid[0] == cited
+    assert {str(c.id) for c in chunks if str(c.section_id) == section} <= set(valid)
+    assert r.dropped_citations == ["invented"]
+    assert r.answer == "Serve una base giuridica." and r.usage.calls == 1
+
+
+def test_long_context_over_the_limit_fails_before_the_model(
+    dbos_runtime, indexed_gdpr, scripted_chat, monkeypatch
+):
+    from glossator.errors import ConfigError
+    from glossator.workflows import runtime
+
+    monkeypatch.setattr(
+        runtime, "_settings", dbos_runtime.model_copy(update={"long_context_max_tokens": 10})
+    )
+    with pytest.raises(ConfigError) as err:
+        ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr", strategy="long-context"))
+    assert "gdpr" in str(err.value) and "LONG_CONTEXT_MAX_TOKENS" in str(err.value)
+    assert scripted_chat.calls == 0
+
+
+def test_long_context_on_empty_corpus_skips_llm(dbos_runtime, empty_corpus_it, scripted_chat):
+    r = ask_wf(AskRequest(question="x", corpus_id="vuoto", strategy="long-context"))
+    assert r.answer == NO_CONTEXT_ANSWER["it"] and r.citations == [] and r.retrieved == []
+    assert scripted_chat.calls == 0
+
+
+def test_long_context_checkpoints_hold_no_text(dbos_runtime, indexed_gdpr, scripted_chat):
+    from dbos import DBOS
+
+    scripted_chat.responses = [{"answer": "ok", "citations": []}]
+    r = ask_wf(AskRequest(question=QUESTION, corpus_id="gdpr", strategy="long-context"))
+    steps = DBOS.list_workflow_steps(r.run_id, load_output=True)
+    assert [s["function_name"].rsplit(".", 1)[-1] for s in steps] == [
+        "corpus_step",
+        "context_step",
+        "long_answer_step",
+    ]
+    refs, estimate, _ = steps[1]["output"]
+    assert refs and estimate > 0
+    assert all(set(ref.model_dump()) == {"chunk_id", "section_id", "heading"} for ref in refs)

@@ -76,7 +76,9 @@ def build_mcp(settings: Settings) -> FastMCP:
     def ask(
         corpus_id: str,
         question: str,
-        strategy: Literal["auto", "hybrid", "hybrid+rerank", "dense", "agentic"] = "auto",
+        strategy: Literal[
+            "auto", "hybrid", "hybrid+rerank", "dense", "agentic", "long-context"
+        ] = "auto",
         max_steps: Annotated[int, Field(ge=1, le=30)] = 8,
         profile: Literal["plain", "contextual"] = "plain",
     ) -> dict[str, Any]:
@@ -88,9 +90,11 @@ def build_mcp(settings: Settings) -> FastMCP:
         result's route field says which and why. hybrid or dense is a single
         retrieve-then-answer pass; hybrid+rerank adds a cross-encoder reranking of a wider
         candidate pool for better precision; agentic always lets the model search and read
-        iteratively (max_steps caps its turns). profile selects the index: plain (default) or
-        contextual, whose chunks carry a model-written context; contextual works only on a
-        corpus ingested with that profile and combines with every strategy.
+        iteratively (max_steps caps its turns); long-context sends the whole corpus to the model
+        in one call, the costly baseline (refused when it exceeds LONG_CONTEXT_MAX_TOKENS).
+        profile selects the index: plain (default) or contextual, whose chunks carry a
+        model-written context; contextual works only on a corpus ingested with that profile
+        and combines with every strategy.
         """
         with _tool_errors():
             request = AskRequest(
@@ -103,6 +107,11 @@ def build_mcp(settings: Settings) -> FastMCP:
             with open_connection() as conn:
                 get_corpus(conn, corpus_id)  # unknown corpus: fail before any run exists
             result = ask_wf(request)
-            return TypeAdapter(AskResult).dump_python(result, mode="json")
+            out = TypeAdapter(AskResult).dump_python(result, mode="json")
+            if strategy == "long-context":
+                # Every chunk of the corpus, all with score 0: noise in the caller's context.
+                out["context_chunks"] = len(out["retrieved"])
+                out["retrieved"] = []
+            return out
 
     return mcp
