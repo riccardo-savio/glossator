@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" width="880" height="400" role="img" aria-labelledby="t d">
+<title id="t">Answer quality vs. input tokens on the answering model</title>
+<desc id="d">With the wald-4b router, auto is within 0.02 of always running the agent on EU law (0.96 vs 0.98 correct) and above it on HotpotQA (F1 0.86 vs 0.83), while the answering model reads 40% and 36% fewer input tokens.</desc>
+<style>
+  .bg { fill: #ffffff; }
+  .title { fill: #191919; font: 600 17px system-ui, -apple-system, sans-serif; }
+  .sub, .tick, .axis { fill: #666666; font: 12px system-ui, -apple-system, sans-serif; }
+  .ptitle { fill: #191919; font: 600 13px system-ui, -apple-system, sans-serif; }
+  .label { fill: #191919; font: 12px system-ui, -apple-system, sans-serif; }
+  .label.hi { font-weight: 600; }
+  .grid { stroke: #e6e6e6; stroke-width: 1; }
+  .dot { fill: #8a8a8a; stroke: #ffffff; stroke-width: 2; }
+  .dot.hi { fill: #257de0; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #0d1117; }
+    .title, .ptitle, .label { fill: #efefef; }
+    .sub, .tick, .axis { fill: #9c9c9c; }
+    .grid { stroke: #2a2f36; }
+    .dot { fill: #8a8a8a; stroke: #0d1117; }
+    .dot.hi { fill: #338ced; }
+  }
+</style>
+<rect class="bg" width="880" height="400"/>
+<text class="title" x="20" y="32">Answer quality vs. input tokens on the answering model</text>
+<text class="sub" x="20" y="54">Qwen 3.8 27B answers, plain index, mean per question. wald-4b runs on CPU, so its tokens are not counted.</text>
+<text class="ptitle" x="60" y="78">EU law (50 reviewed questions) · correct</text>
+<line class="grid" x1="60" x2="420" y1="322.0" y2="322.0"/>
+<text class="tick" x="52" y="326.0" text-anchor="end">0.6</text>
+<line class="grid" x1="60" x2="420" y1="264.5" y2="264.5"/>
+<text class="tick" x="52" y="268.5" text-anchor="end">0.7</text>
+<line class="grid" x1="60" x2="420" y1="206.99999999999997" y2="206.99999999999997"/>
+<text class="tick" x="52" y="210.99999999999997" text-anchor="end">0.8</text>
+<line class="grid" x1="60" x2="420" y1="149.49999999999997" y2="149.49999999999997"/>
+<text class="tick" x="52" y="153.49999999999997" text-anchor="end">0.9</text>
+<line class="grid" x1="60" x2="420" y1="92.0" y2="92.0"/>
+<text class="tick" x="52" y="96.0" text-anchor="end">1.0</text>
+<text class="tick" x="60.0" y="340" text-anchor="middle">0k</text>
+<text class="tick" x="125.5" y="340" text-anchor="middle">2k</text>
+<text class="tick" x="190.9" y="340" text-anchor="middle">4k</text>
+<text class="tick" x="256.4" y="340" text-anchor="middle">6k</text>
+<text class="tick" x="321.8" y="340" text-anchor="middle">8k</text>
+<text class="tick" x="387.3" y="340" text-anchor="middle">10k</text>
+<text class="axis" x="240.0" y="360" text-anchor="middle">input tokens per question, answering model</text>
+<circle class="dot" cx="126.2" cy="207.0" r="6"/>
+<text class="label" x="137.2" y="211.0" text-anchor="start">hybrid RAG 0.80</text>
+<circle class="dot" cx="334.5" cy="149.5" r="6"/>
+<text class="label" x="323.5" y="153.5" text-anchor="end">auto · chat router 0.90</text>
+<circle class="dot hi" cx="260.1" cy="115.0" r="6"/>
+<text class="label hi" x="271.1" y="119.0" text-anchor="start">auto · wald-4b router 0.96</text>
+<circle class="dot" cx="393.2" cy="103.5" r="6"/>
+<text class="label" x="397.2" y="91.5" text-anchor="end">agent, always 0.98</text>
+<text class="ptitle" x="500" y="78">HotpotQA (100 questions) · F1</text>
+<line class="grid" x1="500" x2="860" y1="322.0" y2="322.0"/>
+<text class="tick" x="492" y="326.0" text-anchor="end">0.6</text>
+<line class="grid" x1="500" x2="860" y1="264.5" y2="264.5"/>
+<text class="tick" x="492" y="268.5" text-anchor="end">0.7</text>
+<line class="grid" x1="500" x2="860" y1="206.99999999999997" y2="206.99999999999997"/>
+<text class="tick" x="492" y="210.99999999999997" text-anchor="end">0.8</text>
+<line class="grid" x1="500" x2="860" y1="149.49999999999997" y2="149.49999999999997"/>
+<text class="tick" x="492" y="153.49999999999997" text-anchor="end">0.9</text>
+<line class="grid" x1="500" x2="860" y1="92.0" y2="92.0"/>
+<text class="tick" x="492" y="96.0" text-anchor="end">1.0</text>
+<text class="tick" x="500.0" y="340" text-anchor="middle">0k</text>
+<text class="tick" x="565.5" y="340" text-anchor="middle">2k</text>
+<text class="tick" x="630.9" y="340" text-anchor="middle">4k</text>
+<text class="tick" x="696.4" y="340" text-anchor="middle">6k</text>
+<text class="tick" x="761.8" y="340" text-anchor="middle">8k</text>
+<text class="tick" x="827.3" y="340" text-anchor="middle">10k</text>
+<text class="axis" x="680.0" y="360" text-anchor="middle">input tokens per question, answering model</text>
+<circle class="dot" cx="551.3" cy="241.5" r="6"/>
+<text class="label" x="562.3" y="245.5" text-anchor="start">hybrid RAG 0.74</text>
+<circle class="dot" cx="673.8" cy="207.0" r="6"/>
+<text class="label" x="684.8" y="211.0" text-anchor="start">auto · chat router 0.80</text>
+<circle class="dot hi" cx="657.6" cy="172.5" r="6"/>
+<text class="label hi" x="646.6" y="176.5" text-anchor="end">auto · wald-4b router 0.86</text>
+<circle class="dot" cx="745.4" cy="189.8" r="6"/>
+<text class="label" x="756.4" y="193.8" text-anchor="start">agent, always 0.83</text>
+<text class="sub" x="20" y="386">wald-4b threshold (0.4) chosen on these questions. With 50 questions, one question is 0.02. Details: docs/results.md</text>
+</svg>
