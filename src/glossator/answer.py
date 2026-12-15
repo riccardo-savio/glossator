@@ -5,7 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from glossator.domain import Language, ScoredChunk
+from glossator.chunking import count_tokens
+from glossator.domain import Chunk, Language, ScoredChunk
 from glossator.inference.base import Usage
 from glossator.routing import RouteInfo
 
@@ -76,6 +77,29 @@ def build_messages(
     if answer_format == "short":
         user += f"\n\n{SHORT_ANSWER_NOTE}"
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def _blocks(chunks: list[Chunk]) -> str:
+    return "\n\n".join(f"[{c.id}] {c.heading}\n{c.text}" for c in chunks)
+
+
+def build_long_context_messages(
+    question: str, chunks: list[Chunk], answer_format: AnswerFormat = "prose"
+) -> list[dict]:
+    """Messages of the long-context strategy: the whole corpus first, the question last.
+
+    The corpus comes first so that every question on it shares the same prompt prefix,
+    which a server with prefix caching computes once.
+    """
+    user = f"Context:\n\n{_blocks(chunks)}\n\nQuestion: {question}"
+    if answer_format == "short":
+        user += f"\n\n{SHORT_ANSWER_NOTE}"
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def estimate_tokens(messages: list[dict]) -> int:
+    """Estimated prompt tokens of ``messages`` (``o200k_base``; the server's count differs)."""
+    return sum(count_tokens(str(m.get("content", ""))) for m in messages)
 
 
 def validate_citations(

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     router_agent_threshold: float = Field(default=0.4, ge=0, le=1)
     # Seconds to wait for a response; a router call is short and falls back to the agent.
     router_timeout_s: float = Field(default=30, gt=0)
+    # Strategy long-context: the most tokens (estimated) the whole corpus may take in one call.
+    long_context_max_tokens: int = Field(default=400_000, gt=0)
     otel_exporter_otlp_endpoint: str | None = Field(
         default=None, validation_alias="OTEL_EXPORTER_OTLP_ENDPOINT"
     )

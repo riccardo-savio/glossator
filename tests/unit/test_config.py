@@ -93,3 +93,19 @@ def test_router_threshold_out_of_range_is_rejected(monkeypatch, value):
     monkeypatch.setenv("ROUTER_AGENT_THRESHOLD", value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+def test_long_context_max_tokens_default_and_validation(monkeypatch):
+    for key, value in {
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/glossator",
+        "LLM_BASE_URL": "http://llm/v1",
+        "LLM_MODEL": "m",
+        "EMBED_BASE_URL": "http://emb/v1",
+        "EMBED_MODEL": "e",
+        "EMBED_DIM": "8",
+    }.items():
+        monkeypatch.setenv(key, value)
+    assert Settings(_env_file=None).long_context_max_tokens == 400_000
+    monkeypatch.setenv("LONG_CONTEXT_MAX_TOKENS", "0")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
