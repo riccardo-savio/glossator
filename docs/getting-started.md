@@ -24,7 +24,7 @@ uv run glossator ask aiact "Quali sistemi sono ad alto rischio secondo l'AI Act?
 the route it took and why, then the answer, the numbered citations with their headings, any citations
 dropped because they did not point at retrieved context, and one line with tokens, model
 calls and latencies. `--json` prints the full result as JSON and nothing else.
-Options: `--strategy auto|hybrid|hybrid+rerank|dense|agentic` (default `auto`), `--top-k N`, `--max-steps N`, `--max-tokens N`.
+Options: `--strategy auto|hybrid|hybrid+rerank|dense|agentic|long-context` (default `auto`), `--top-k N`, `--max-steps N`, `--max-tokens N`.
 Every ask is a durable run: `glossator ask` prints `run <run_id>` and one line per completed step
 on stderr while it works, so stdout stays clean for the answer (or for `--json`).
 

@@ -109,3 +109,30 @@ as `rerank` in the timings; an empty retrieval skips it.
 - **Remote endpoint (`RERANK_PROVIDER=remote`).** Any service exposing a `/rerank`-compatible
   API (Jina/Cohere style); set `RERANK_BASE_URL`, `RERANK_MODEL` and `RERANK_API_KEY`.
 
+
+## Long context
+
+`--strategy long-context` skips retrieval: the whole corpus, every chunk of the requested
+profile in reading order (recitals, articles with their paragraphs and points, annexes), goes
+to the chat model in one call, followed by the question. It is the baseline for the "just use
+a long context window" argument, and the costly end of the comparison: the AI Act is about
+210,000 prompt tokens per question, the GDPR about 120,000.
+
+- The prompt puts the corpus first and the question last, unlike the other strategies (question
+  first). Every question on a corpus then shares the same prefix, which a server with prefix
+  caching computes once.
+- Citations are verified exactly as in the other strategies: chunk ids, or section ids standing
+  for their chunks.
+- The run has three steps: `corpus_step`, `context_step` (the chunk references and an estimated
+  token count; the text is not checkpointed, so a run stays small) and `long_answer_step` (the
+  model call).
+- A corpus whose prompt is estimated above `LONG_CONTEXT_MAX_TOKENS` (default 400,000) is refused
+  with an error before any model call; it is never cut to fit. The estimate uses `tiktoken`
+  (`o200k_base`), so it differs from the server's count by a few percent; the run's usage
+  reports the real one.
+- `glossator eval run` evaluates it only when named with `--strategy long-context`.
+
+```bash
+uv run glossator ask aiact "Quali obblighi ha il fornitore di un sistema ad alto rischio?" \
+  --strategy long-context
+```

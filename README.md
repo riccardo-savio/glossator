@@ -97,7 +97,8 @@ retrieval](docs/strategies.md#contextual-retrieval)), embedded and indexed.
 
 ## What's inside
 
-- **Five strategies:** dense, hybrid, hybrid with a cross-encoder reranker, agentic, auto
+- **Six strategies:** dense, hybrid, hybrid with a cross-encoder reranker, agentic, auto, and
+  the whole corpus in a long context window
   ([docs/strategies.md](docs/strategies.md)).
 - **Citations verified** against what the run actually retrieved; the ones that point
   elsewhere are dropped and reported.
@@ -136,7 +137,7 @@ More (HotpotQA, writing evaluation questions, recovery after a crash):
 | page | what it covers |
 |---|---|
 | [Getting started](docs/getting-started.md) | install, corpora, asking, HotpotQA, drafting evaluation questions |
-| [Retrieval strategies](docs/strategies.md) | agentic retrieval, the `auto` strategy and its routers, contextual retrieval, reranking |
+| [Retrieval strategies](docs/strategies.md) | agentic retrieval, the `auto` strategy and its routers, contextual retrieval, reranking, long context |
 | [Evaluation](docs/evaluation.md) | `glossator eval run` and its reports |
 | [Results](docs/results.md) | both evaluation rounds, every table |
 | [Interfaces](docs/interfaces.md) | MCP server, HTTP API, web UI |
