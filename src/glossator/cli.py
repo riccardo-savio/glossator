@@ -318,7 +318,9 @@ def eval_run(
     ] = None,
     strategies: Annotated[
         list[str] | None,
-        typer.Option("--strategy", help="Strategy to evaluate (repeatable; default: all four)."),
+        typer.Option(
+            "--strategy", help="Strategy to evaluate (repeatable; default: all but long-context)."
+        ),
     ] = None,
     profiles: Annotated[
         list[str] | None,
@@ -344,7 +346,7 @@ def eval_run(
     """Run every question with each strategy and profile as a durable eval, and score it."""
     from glossator.eval.datasets import items_digest, load_dataset, validate_dataset
     from glossator.eval.store import count_results, save_eval_run
-    from glossator.eval.workflow import STRATEGIES, EvalConfig, ask_requests, eval_wf
+    from glossator.eval.workflow import DEFAULT_STRATEGIES, EvalConfig, ask_requests, eval_wf
     from glossator.store.repository import corpus_profile_chunks, corpus_profile_incomplete
 
     with clean_errors():
@@ -359,7 +361,7 @@ def eval_run(
             eval_id=eval_id,
             dataset=dataset.name,
             kind=dataset.kind,
-            strategies=strategies or list(STRATEGIES),
+            strategies=strategies or list(DEFAULT_STRATEGIES),
             profiles=profiles or ["plain"],
             top_k=top_k,
             max_steps=max_steps,

@@ -13,7 +13,9 @@ from glossator.inference.base import Embedder, Usage
 class AskRequest(BaseModel):
     question: str
     corpus_id: str
-    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "auto"] = "hybrid"
+    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "long-context", "auto"] = (
+        "hybrid"
+    )
     profile: str = "plain"
     top_k: int = Field(default=8, ge=1)
     max_steps: int = Field(default=8, ge=1, le=30)
