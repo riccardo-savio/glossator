@@ -16,8 +16,20 @@ function RouteInline({ detail }: { detail: Record<string, unknown> }) {
   );
 }
 
-export function StepRow({ step, onOpenChunk }: { step: RunStep; onOpenChunk: OpenChunk }) {
-  const [open, setOpen] = useState(false);
+interface Props {
+  step: RunStep;
+  onOpenChunk: OpenChunk;
+  // Both given: the parent owns the open state (the run graph opens rows). Neither: the row
+  // keeps its own.
+  open?: boolean;
+  onToggle?: () => void;
+}
+
+export function StepRow({ step, onOpenChunk, open: openProp, onToggle }: Props) {
+  const [openState, setOpenState] = useState(false);
+  const controlled = openProp !== undefined && onToggle !== undefined;
+  const open = controlled ? openProp : openState;
+  const toggle = controlled ? onToggle : () => setOpenState((o) => !o);
   const tokens = step.usage ? step.usage.prompt_tokens + step.usage.completion_tokens : null;
   const label = stepLabel(step.name);
   // Colors the row by route (answer / agent) in the stylesheet.
@@ -28,7 +40,12 @@ export function StepRow({ step, onOpenChunk }: { step: RunStep; onOpenChunk: Ope
   // The inline route already carries the reason, so the generic summary is hidden.
   const inlineRoute = route !== undefined;
   return (
-    <li className="step" data-ok={step.ok ? undefined : "false"} data-route={route}>
+    <li
+      className="step"
+      data-ok={step.ok ? undefined : "false"}
+      data-route={route}
+      data-step-index={step.index}
+    >
       <div className="step-head">
         <span className="step-index">{step.index}</span>
         <span className="step-label">{label}</span>
@@ -45,7 +62,7 @@ export function StepRow({ step, onOpenChunk }: { step: RunStep; onOpenChunk: Ope
           type="button"
           aria-expanded={open}
           aria-label={`${open ? "Collapse" : "Expand"} ${label} step ${step.index}`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
         >
           {open ? "▾" : "▸"}
         </button>

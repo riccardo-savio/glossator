@@ -567,6 +567,265 @@ button.primary {
   padding: 0.25rem 0.5rem 0.75rem 2.5rem;
 }
 
+/* ---------- run panes: graph and steps ---------- */
+
+.run-panes-toolbar {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: var(--gap);
+}
+
+.run-panes-toolbar button {
+  padding: 0.15rem 0.7rem;
+  font-size: var(--step-1);
+  color: var(--muted);
+  background: transparent;
+}
+
+.run-panes-toolbar button[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--sunken);
+  border-color: var(--muted);
+}
+
+.run-panes-toolbar button:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+/* Side by side: the graph keeps the width it needs (up to 40%) and stays in view while the
+   list scrolls; taller than the window, it scrolls on its own. */
+.run-panes[data-layout="side"] {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: calc(var(--gap) * 1.5);
+  align-items: start;
+}
+
+/* min-width 0: the canvas's fixed width must not widen the track past its 40% cap. */
+.run-panes[data-layout="side"] .run-panes-graph {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+
+.run-panes[data-layout="side"] .step-graph-scroll {
+  max-height: calc(100vh - 4rem);
+  overflow: auto;
+}
+
+.run-panes[data-layout="side"] .steps {
+  margin-top: var(--gap);
+}
+
+/* ---------- run steps graph ---------- */
+
+/* Neutral nodes; hue only for the route lanes and failed steps. The step type shows in the
+   shape: box for the pipeline, tag for the router, pill for a model turn, small pill for a
+   tool, a checked box for the agent's answer. */
+.step-graph {
+  margin: var(--gap) 0 0;
+}
+
+.step-graph-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.step-graph-canvas {
+  position: relative;
+}
+
+.step-graph-canvas svg {
+  position: absolute;
+  inset: 0;
+}
+
+.step-graph-band[data-lane="agent"] {
+  fill: var(--agent-tint);
+}
+
+.step-graph-band[data-lane="answer"] {
+  fill: var(--answer-tint);
+}
+
+.step-graph-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  opacity: 0.55;
+}
+
+.step-graph-ghost-edge {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+  opacity: 0.45;
+}
+
+/* The route not taken: a dashed drop under the router node, with the route's name below. */
+.step-graph-ghost {
+  position: absolute;
+  transform: translate(-50%, -25%);
+  font-family: var(--mono);
+  font-size: var(--step-1);
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.step-graph[data-orientation="vertical"] .step-graph-ghost {
+  transform: translateY(-50%);
+  padding-left: 0.3rem;
+}
+
+.step-graph-node {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.05rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.1;
+  cursor: pointer;
+  animation: step-graph-in 200ms ease-out;
+}
+
+.step-graph-node:hover {
+  border-color: var(--muted);
+}
+
+.step-graph-node:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.step-graph-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+
+.step-graph-ms {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.step-graph-node[data-kind="model"] {
+  border-radius: 999px;
+}
+
+.step-graph-node[data-kind="tool"] {
+  border-radius: 999px;
+  border-style: dashed;
+  background: var(--sunken);
+}
+
+.step-graph-node[data-kind="tool"] .step-graph-label {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.step-graph-node[data-kind="route"] {
+  --route: var(--muted);
+  border-color: var(--route);
+  border-left-width: 4px;
+}
+
+.step-graph-node[data-route="agent"] {
+  --route: var(--agent);
+}
+
+.step-graph-node[data-route="answer"] {
+  --route: var(--answer);
+}
+
+.step-graph-node[data-kind="route"] .step-graph-label {
+  font-family: var(--mono);
+  color: var(--route);
+}
+
+.step-graph-node[data-kind="end"] {
+  border-width: 2px;
+}
+
+.step-graph-node[data-kind="end"] .step-graph-label::before {
+  content: "✓ ";
+  color: var(--ok);
+}
+
+/* Not on failed nodes: their red outline wins over the lane tint. */
+.step-graph-node[data-lane="agent"]:not([data-kind="tool"], [data-ok="false"]) {
+  border-color: color-mix(in srgb, var(--agent) 45%, var(--rule));
+}
+
+.step-graph-node[data-lane="answer"]:not([data-ok="false"]) {
+  border-color: color-mix(in srgb, var(--answer) 45%, var(--rule));
+}
+
+.step-graph-node[data-ok="false"] {
+  border-color: var(--error);
+  background: var(--error-tint);
+}
+
+.step-graph-node[data-ok="false"] .step-graph-label {
+  color: var(--error);
+}
+
+.step-graph-node[data-kind="pending"] {
+  border-style: dashed;
+  background: transparent;
+  cursor: default;
+  animation:
+    step-graph-in 200ms ease-out,
+    step-graph-pulse 1.2s ease-in-out infinite;
+}
+
+.step-graph figcaption {
+  min-height: 1.4em;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--step-1);
+  color: var(--muted);
+}
+
+@keyframes step-graph-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@keyframes step-graph-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-graph-node,
+  .step-graph-node[data-kind="pending"] {
+    animation: none;
+  }
+}
+
 .step-detail ul {
   margin: 0.25rem 0 0;
   padding-left: 1.1rem;
@@ -783,7 +1042,10 @@ button.primary {
 
 /* ---------- comparison ---------- */
 
-.content > section.run-compare {
+/* The run page and the comparison use the whole width (graph beside the steps); their prose
+   keeps its own 72ch measure. */
+.content > section.run-compare,
+.content > section.run-view {
   max-width: none;
 }
 
