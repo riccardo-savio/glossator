@@ -200,3 +200,12 @@ def test_ui_not_built_is_503(dbos_runtime, tmp_path):
     with TestClient(create_app(dbos_runtime.model_copy(update={"web_dir": tmp_path}))) as c:
         r = c.get("/ui/")
     assert r.status_code == 503 and "npm run build" in r.text
+
+
+def test_post_ask_accepts_long_context(client, indexed_gdpr):
+    r = client.post(
+        "/ask", json={"question": "consenso", "corpus_id": "gdpr", "strategy": "long-context"}
+    )
+    assert r.status_code == 202
+    run = wait_terminal(client, r.json()["run_id"])
+    assert run["status"] == "SUCCESS" and run["request"]["strategy"] == "long-context"

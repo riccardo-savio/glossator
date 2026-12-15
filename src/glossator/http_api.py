@@ -60,7 +60,9 @@ class ChunkOut(BaseModel):
 class HttpAskRequest(AskRequest):
     """``POST /ask`` body: an ``AskRequest`` whose strategy defaults to ``auto``."""
 
-    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "auto"] = "auto"
+    strategy: Literal["dense", "hybrid", "hybrid+rerank", "agentic", "long-context", "auto"] = (
+        "auto"
+    )
 
 
 def _frame(event: str, data: str) -> str:

@@ -57,9 +57,9 @@ def test_aggregate_and_render_one_group():
 
 
 def test_strategies_sorted_in_canonical_order():
-    rows = [row(strategy=s) for s in ("agentic", "dense", "hybrid+rerank")]
+    rows = [row(strategy=s) for s in ("auto", "long-context", "agentic", "dense", "hybrid+rerank")]
     got = [r.strategy for r in aggregate(rows, {"e": "d"})]
-    assert got == ["dense", "hybrid+rerank", "agentic"]
+    assert got == ["dense", "hybrid+rerank", "agentic", "long-context", "auto"]
 
 
 def test_judge_failures_are_ignored_in_averages_and_costs_table_renders():

@@ -152,10 +152,10 @@ def ask(
     corpus_id: Annotated[str, typer.Argument(help="Corpus to query.")],
     question: Annotated[str, typer.Argument(help="The question.")],
     strategy: Annotated[
-        Literal["auto", "hybrid", "hybrid+rerank", "dense", "agentic"],
+        Literal["auto", "hybrid", "hybrid+rerank", "dense", "agentic", "long-context"],
         typer.Option(
             help="Retrieval strategy; auto searches, then hands the results to the agent "
-            "only when they are not enough."
+            "only when they are not enough; long-context sends the whole corpus in one call."
         ),
     ] = "auto",
     profile: Annotated[
